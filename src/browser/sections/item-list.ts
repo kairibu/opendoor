@@ -11,7 +11,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import { repeat } from "lit/directives/repeat.js";
 import { gitStageIconSvg, gitUnstageIconSvg, insertPromptIconSvg } from "../doorstop-panel-icons.js";
-import { setupProjectPrompt } from "../doorstop-prompts.js";
+import { composeSetupCommand } from "../doorstop-prompts.js";
 import type { DoorstopPanelSectionsApi } from "../doorstop-panel-section-host.js";
 import { type DoorstopDocumentConfig, type DoorstopIndex, type ItemRecord, type ItemStateKey } from "../../doorstop-contract.js";
 import type { DoorstopGitStatusFile } from "../../doorstop-backend-contract.js";
@@ -103,7 +103,11 @@ export function renderViewer(host: DoorstopPanelSectionsApi): TemplateResult {
                   <button
                     type="button"
                     class="doorstop-setup"
-                    @click=${() => { host.insertPrompt(setupProjectPrompt()); }}
+                    title="Inserts /opendoor-setup — sending it starts an independent Doorstop setup session"
+                    @click=${() => {
+                      host.insertPrompt(composeSetupCommand());
+                      host.controller?.commitAskSetup();
+                    }}
                   >Ask agent to set up the project</button>
                 `}
           </section>

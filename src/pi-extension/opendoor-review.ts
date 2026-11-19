@@ -3,7 +3,8 @@
 // session" flow (relay `opendoor-dispatch-redesign` design §1): a minuscule Pi
 // extension that registers `/opendoor-review <UID> [instruction…]` and starts
 // an independent review conversation through PI WEB's OWN session-dispatch
-// bridge.
+// bridge (shared with `/opendoor-setup` — see ./session-dispatch.ts and the
+// sibling opendoor-setup.ts).
 //
 // Why an extension rather than the server entry: the host rejects any
 // workspace-provider-contributing server entry that (transitively) requires a
@@ -20,12 +21,14 @@
 //     builder is imported by relative path from the same package (inlined by
 //     the bundle), so the shipped `dist/pi-extension/index.js` is
 //     self-contained and never reaches into the host's internals.
-//   - The dispatch channel literal is HOST-INTERNAL (not exported from the
-//     released extension or server contracts). It is pinned here with this
-//     comment and asserted by tests against a duplicated expectation — the
-//     same discipline the retiring `src/doorstop-dispatch.ts` used. Drift in a
-//     future host release is a charter intervention signal, never an
-//     improvisation site.
+//   - The dispatch channel literal and the frame/report helpers are SHARED
+//     with `/opendoor-setup` in `./session-dispatch.js` (single pinned
+//     literal, single emit/report discipline). The channel is HOST-INTERNAL
+//     (not exported from the released extension or server contracts). It is
+//     pinned in that module with its comment and asserted by tests against a
+//     duplicated expectation — the same discipline the retiring
+//     `src/doorstop-dispatch.ts` used. Drift in a future host release is a
+//     charter intervention signal, never an improvisation site.
 //   - Every outcome is reported into the INITIATING conversation via
 //     `pi.sendMessage` (a displayed custom message): success, a rejected
 //     dispatch (delegation disabled, project-scope refusal, oversized prompt),
@@ -47,20 +50,22 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
+  dispatchSessionSuffix,
+  emitSessionDispatch,
+  formatDispatchError,
+  reportDispatchOutcome,
+  PI_WEB_SESSION_DISPATCH_CHANNEL,
+} from "./session-dispatch.js";
+import {
   buildDoorstopSessionMetadata,
   OPENDOOR_SESSION_METADATA_NAMESPACE,
 } from "../doorstop-session-metadata.js";
 
-/**
- * The host's in-process extension dispatch channel. Pinned literal: it is
- * emitted by the host's builtin per-session dispatch bridge
- * (`dist/server/sessions/extensionSessionDispatch.js`) and by the host's own
- * relays extension (`dist/pi-packages/relays/extensions`), but it is not
- * exported from any released contract. A change in a future host release
- * surfaces here as a rejected dispatch (no listener ⇒ no `accept` call), which
- * is the charter's intervention signal.
- */
-export const PI_WEB_SESSION_DISPATCH_CHANNEL = "pi-web:session-dispatch:v1";
+/** The host's in-process extension dispatch channel, shared with
+ *  `/opendoor-setup` (source: `./session-dispatch.js`, which carries the
+ *  pinning discipline). Re-exported so the drift test keeps importing it from
+ *  this extension module. */
+export { PI_WEB_SESSION_DISPATCH_CHANNEL };
 
 /** The registered Pi command (invoked as `/opendoor-review …`). */
 export const OPENDOOR_REVIEW_COMMAND = "opendoor-review";
@@ -146,7 +151,7 @@ export async function runOpendoorReview(pi: ExtensionAPI, args: string): Promise
       [OPENDOOR_SESSION_METADATA_NAMESPACE]: buildDoorstopSessionMetadata("review", [parsed.uid]),
     };
   } catch (error) {
-    report(pi, `Cannot start a Doorstop review session: ${formatError(error)}`);
+    report(pi, `Cannot start a Doorstop review session: ${formatDispatchError(error)}`);
     return;
   }
 
@@ -154,15 +159,9 @@ export async function runOpendoorReview(pi: ExtensionAPI, args: string): Promise
   const name = `${OPENDOOR_REVIEW_SESSION_NAME_PREFIX}${parsed.uid}`;
 
   // The bridge calls `accept` SYNCHRONOUSLY with a promise carrying the
-  // validation/spawn outcome; awaiting it is how rejections are observed
-  // instead of disappearing into the fire-and-forget event bus.
-  let accepted: Promise<unknown> | undefined;
-  pi.events.emit(PI_WEB_SESSION_DISPATCH_CHANNEL, {
-    input: { prompt, name, metadata },
-    accept: (result: unknown) => {
-      accepted = result instanceof Promise ? result : Promise.resolve(result);
-    },
-  });
+  // validation/spawn outcome; `emitSessionDispatch` returns it (or `undefined`
+  // when no listener accepted — a host without the bridge).
+  const accepted = emitSessionDispatch(pi, { prompt, name, metadata });
 
   if (accepted === undefined) {
     report(
@@ -175,41 +174,22 @@ export async function runOpendoorReview(pi: ExtensionAPI, args: string): Promise
 
   try {
     const result = await accepted;
-    report(pi, `Started an independent Doorstop review session for ${parsed.uid}${spawnSuffix(result)}.`);
+    report(
+      pi,
+      `Started an independent Doorstop review session for ${parsed.uid}${dispatchSessionSuffix(result)}.`,
+    );
   } catch (error) {
     report(
       pi,
-      `The Doorstop review session for ${parsed.uid} was not started: ${formatError(error)}`,
+      `The Doorstop review session for ${parsed.uid} was not started: ${formatDispatchError(error)}`,
     );
   }
 }
 
 /** Report one outcome as a displayed custom message in the initiating
- *  conversation. Reporting must never mask the dispatch outcome, so a host
- *  that rejects the message call is tolerated silently. */
+ *  conversation (shared reporter, this module's message type). Reporting must
+ *  never mask the dispatch outcome, so a host that rejects the message call is
+ *  tolerated silently. */
 function report(pi: ExtensionAPI, text: string): void {
-  try {
-    pi.sendMessage({
-      customType: OPENDOOR_REVIEW_MESSAGE_CUSTOM_TYPE,
-      content: text,
-      display: true,
-    });
-  } catch {
-    // The dispatch already happened (or provably did not); a reporting
-    // failure is not a second failure to surface.
-  }
-}
-
-/** ` (session <id>)` when the accepted result carries a session id, else "". */
-function spawnSuffix(result: unknown): string {
-  if (typeof result !== "object" || result === null) return "";
-  const sessionId = (result as Record<string, unknown>)["sessionId"];
-  return typeof sessionId === "string" && sessionId !== "" ? ` (session ${sessionId})` : "";
-}
-
-/** Error text for the conversation; never empty. */
-function formatError(error: unknown): string {
-  if (error instanceof Error && error.message !== "") return error.message;
-  const text = String(error);
-  return text === "" ? "unknown error" : text;
+  reportDispatchOutcome(pi, OPENDOOR_REVIEW_MESSAGE_CUSTOM_TYPE, text);
 }

@@ -75,14 +75,15 @@ import type { DoorstopWorkspaceResult } from "./doorstop-panel.js";
 export type DoorstopGitRunOp = "git-stage" | "git-commit" | "git-unstage";
 
 /**
- * The op discriminator of the in-browser review-dispatch insert (relay
- * `opendoor-dispatch-redesign` design §3). Composing and inserting the
- * `/opendoor-review <uid>` command is a browser-side action with no backend
- * run behind it, so it is its own op literal — deliberately NOT a
- * `DoorstopRunRequest["op"]` (it never reaches the server, the terminal, or
- * sessiond) and never a git op. It exists so the insert lands in the SAME
- * status-bar run-outcome area every other panel action narrates through. */
-export type DoorstopAskRunOp = "ask-review";
+ * The op discriminatorS of the in-browser dispatch inserts (relay
+ * `opendoor-dispatch-redesign` design §3, extended by the setup-dispatch flow).
+ * Composing and inserting a `/opendoor-review` or `/opendoor-setup` command is
+ * a browser-side action with no backend run behind it, so each is its own op
+ * literal — deliberately NOT a `DoorstopRunRequest["op"]` (it never reaches
+ * the server, the terminal, or sessiond) and never a git op. They exist so the
+ * inserts land in the SAME status-bar run-outcome area every other panel
+ * action narrates through. */
+export type DoorstopAskRunOp = "ask-review" | "ask-setup";
 
 /** The git outcome a git run narrates in its Last-run `commit` field: the
  *  stage response on `git-stage` runs (status `staged`/`clean`/`skipped`/
@@ -615,6 +616,31 @@ export class DoorstopWorkspaceController implements ReactiveController {
     this.commitRun({
       op: "ask-review",
       title: `Opendoor: review dispatch ${uid}`,
+      status: "ok",
+      exitCode: null,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      stdoutTruncated: false,
+      stderrTruncated: false,
+      durationMs: 0,
+      at: Date.now(),
+    });
+  }
+
+  /**
+   * Commit the empty-state "Ask agent to set up the project" composer-insert
+   * as the last run — the setup-dispatch counterpart of {@link commitAskReview}
+   * (same quiet-ok record semantics: no process data, no commit narration, the
+   * bar stays collapsed). The spawned setup conversation announces itself
+   * through the host's `session.created` event; a refused or bridge-less
+   * dispatch is reported in the initiating chat by the extension, not here —
+   * the record narrates the INSERT, like the review path.
+   */
+  commitAskSetup(): void {
+    this.commitRun({
+      op: "ask-setup",
+      title: "Opendoor: setup dispatch",
       status: "ok",
       exitCode: null,
       signal: null,

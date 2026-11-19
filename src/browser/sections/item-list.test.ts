@@ -28,6 +28,7 @@ import {
   makeTreeResult,
   settle,
 } from "../../test-fixtures.js";
+import { composeSetupCommand } from "../doorstop-prompts.js";
 import {
   mountBody,
   bindBody,
@@ -158,6 +159,28 @@ describe("DoorstopPanelBodyElement (empty-state project setup button)", () => {
     const section = root.querySelector(".doorstop-empty");
     expect(section?.textContent).toContain(EMPTY_WORKSPACE_MESSAGE);
     expect(root.querySelector(".doorstop-setup")).toBeNull();
+  });
+
+  it("inserts the /opendoor-setup command and commits the ask-setup status record on click", async () => {
+    const insertText = vi.fn();
+    const { body, controller } = await mountBody(() => Promise.resolve(makeResult([], [])), { insertText });
+    const root = body.shadowRoot;
+    if (root === null) throw new Error("shadow root");
+
+    const button = root.querySelector<HTMLButtonElement>(".doorstop-setup");
+    if (button === null) throw new Error("setup button");
+    // The affordance is explicit about the flow: the click inserts the
+    // dispatch command; SENDING it starts the independent setup session.
+    expect(button.title).toContain("/opendoor-setup");
+    button.click();
+    await flushMicro(body);
+
+    expect(insertText).toHaveBeenLastCalledWith(composeSetupCommand());
+    // Same quiet-ok run-outcome area the review dispatch insert narrates
+    // through (no process data, no commit narration).
+    expect(controller.lastRun?.op).toBe("ask-setup");
+    expect(controller.lastRun?.status).toBe("ok");
+    expect(controller.lastRun?.title).toBe("Opendoor: setup dispatch");
   });
 });
 

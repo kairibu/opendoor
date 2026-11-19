@@ -62,6 +62,70 @@ Degradation is explicit:
   operation retired there is no machine-readable channel back to the browser —
   so the chat reply is the failure surface, deliberately.
 
+### Start setup session
+
+The document-less workspace's **Ask agent to set up the project** button drives
+the setup counterpart of the review dispatch, over the SAME bridge and error
+reporting (`src/pi-extension/opendoor-setup.ts`, sharing the pinned channel and
+emit/report helpers with the review extension in
+`src/pi-extension/session-dispatch.ts`):
+
+1. The button composes a two-line insert (status bar: a quiet `ok` **setup
+   dispatch** run row, op `ask-setup`). Line 1 is the Pi prompt command
+   **`/opendoor-setup`**; line 2 is the setup instruction
+   (`setupProjectPrompt()`).
+2. Sending the prompt hands the text to the extension's command handler, which
+   takes the trimmed remainder as the spawned conversation's instruction (a
+   bare `/opendoor-setup` falls back to the same instruction), names the
+   conversation `Doorstop setup`, and emits the session-dispatch frame —
+   deliberately WITHOUT `opendoor` session metadata: a setup session has no
+   requirement UIDs to publish, and the review schema is the only one this
+   package writes.
+
+The setup instruction deliberately does NOT restate the bootstrap procedure
+(the old `setupProjectPrompt` did, and contradicted the skill on one point: it
+said to commit a root-level `.doorstop.yml`, while Doorstop v3.2 keeps that
+file per document). It delegates to the **`doorstop-setup` skill** — the
+single source of the procedure — while still naming the two ask-first
+questions and their defaults (first document `REQ`, item text not shown in the
+panel) and pinning the degrade-loudly behavior: an agent without the skill
+stops and reports instead of improvising. That keeps the no-extension
+fallback symmetric with review: the line-2 text is self-sufficient, so the
+setup happens in the current conversation when the extension is not installed.
+
+Degradation is identical in shape to review: no bridge (older host) → the
+extension reports it in the initiating conversation and starts nothing; a
+refused dispatch → reported verbatim in the chat. The spawned setup session
+appears in the session list without an opendoor row label.
+
+### One-click spawn is a host-feature dependency
+
+Neither dispatch flow spawns on button press — for review or setup. The button
+press only INSERTS the `/opendoor-…` command (the quiet `ok` dispatch run row
+narrates the insert, not the spawn); the subsession starts when the prompt is
+submitted and the extension's command handler emits the dispatch frame. The
+host's browser plugin API (v5, 1.202611.x) offers no way to close that gap
+from the panel:
+
+- `PluginPromptEditor` has no send method (insert/replace only), and the panel
+  context's `sessions` surface (`PluginSessionLifecycle`) manages only
+  EXISTING sessions — no create/spawn.
+- The server-side `PI_WEB_HOST_PI_SESSIONS_CAPABILITY` (`PiWebHostPiSessionsV1.run`)
+  could start a session with a prompt, but the host's provider-cycle rule
+  (`serverPluginRuntime.ts`) fails before start any provider-contributing
+  server entry that requires a late host capability — which is exactly why
+  `doorstop.ask-agent` was retired (permanent, see `src/server-plugin.ts`).
+- A second server-only plugin entry (no provider, requiring the capability)
+  is unreachable: the panel context carries only the package-paired backend of
+  its own plugin id, and emitting the internal dispatch channel from the
+  server side would improvise on a host-internal literal (out of bounds by
+  this repo's charter).
+
+A true one-click spawn therefore needs a host-side change: a browser-visible
+session-dispatch surface (or a provider-cycle-safe path to the PI-sessions
+capability). Both the review palette entry and the setup button would adopt
+it; until then, insert + submit is the supported flow.
+
 ### Metadata schema
 
 Namespace **`opendoor`** under the host's public `SessionUiMetadata`

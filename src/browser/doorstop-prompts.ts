@@ -23,12 +23,16 @@
 //     children the caller resolves from the index's reverse map, or defers
 //     child-link coverage to the `doorstop` run when none are passed; an item
 //     without references gets no reference list to verify.
-//   - composeReviewCommand is the ONE builder that is NOT a bare instruction:
-//     it emits the `/opendoor-review <uid>` Pi command on line 1 (consumed by
-//     the opendoor Pi extension, which spawns an independent labeled review
-//     conversation) and the self-sufficient review instruction on line 2 (the
+//   - composeReviewCommand and composeSetupCommand are the TWO builders that
+//     are NOT bare instructions: each emits a Pi prompt command on line 1
+//     (consumed by the opendoor Pi extension, which spawns an independent
+//     labeled conversation) and the self-sufficient instruction on line 2 (the
 //     command's argument text, and the whole text an agent reads when the
-//     extension is not installed — the documented fallback).
+//     extension is not installed — the documented fallback). composeSetupCommand
+//     deliberately does NOT restate the setup procedure: its line 2 delegates
+//     to the `doorstop-setup` skill, which is the single source for the
+//     bootstrap steps (and their Doorstop-version specifics, e.g. v3.2's
+//     per-document `.doorstop.yml`).
 // ---------------------------------------------------------------------------
 
 import type { ItemRecord } from "../doorstop-contract.js";
@@ -236,25 +240,48 @@ export function validatePrompt(): string {
 
 /**
  * Set up the project — "Set up a Doorstop requirements project in this
- * workspace". Takes no data: it is the first-run counterpart of
- * {@link validatePrompt}, and a document-less workspace has no records to
- * pass. The instruction names pi-web's `ask_user` tool and states a default
- * for each question (document name `REQ`, text shown `no`), so the agent can
- * fall back to those defaults and never dead-ends when the tool is disabled.
- * The requirements folder is derived from the chosen prefix (REQ becomes
- * reqs, URD urds).
- * A Doorstop setup also needs git: the prompt says to init a repo if none exists.
+ * workspace". Takes no data: a document-less workspace has no records to pass.
+ *
+ * The setup PROCEDURE is not restated here: it lives in the `doorstop-setup`
+ * skill, and this instruction only delegates to it (so the skill's version
+ * specifics — e.g. Doorstop v3.2's per-document `.doorstop.yml`, no root-level
+ * one — stay authoritative in one place). The instruction still names the two
+ * ask-first questions and their defaults (document name `REQ`, text shown
+ * `no`) inline, because they are the user-facing decisions the skill's step 1
+ * poses and the fallback agent must be able to honor them without reading the
+ * skill's file; it also pins the degrade-loudly behavior for a host without
+ * the skill. The requirements folder is derived from the chosen prefix
+ * (REQ becomes reqs, URD urds) by the skill itself.
  */
 export function setupProjectPrompt(): string {
   return (
-    `Set up a Doorstop requirements project in this workspace. Use the \`ask_user\` tool to ask the user ` +
-    `two questions before creating anything: what the first requirements document should be called ` +
-    `(default: REQ) and whether item text should be shown in the opendoor panel (default: no). Run \`git init\` ` +
-    `if the workspace is not a git repository. Then run \`doorstop create <chosen UID prefix> ` +
-    `./<prefix-derived folder: REQ to reqs, URD to urds>\` in the workspace root and \`doorstop\` to confirm ` +
-    `it validates. If \`.pi-web/opendoor.json\` does not exist, create it with ` +
-    `{"version": 1} plus "showAdditionalAttribute": ["text"] when the user opted into showing text; leave ` +
-    `publish.target, discovery.excludedDirectories, and commitAfterReview at their defaults. Commit the ` +
-    `created \`.doorstop.yml\`, requirements tree, and settings file.`
+    `Set up a Doorstop requirements project in this workspace. Use the \`doorstop-setup\` skill and follow ` +
+    `it exactly, including asking the user its two questions before creating anything (default answers: ` +
+    `first document REQ, item text not shown in the opendoor panel). If the skill is unavailable, stop and ` +
+    `report that instead of improvising.`
   );
+}
+
+/** The Pi prompt command line of the setup dispatch (registered by the
+ *  opendoor Pi extension as `/opendoor-setup`; duplicated here like the
+ *  `/opendoor-review` literal, pinned by tests on both sides). */
+export const OPENDOOR_SETUP_COMMAND_LINE = "/opendoor-setup";
+
+/**
+ * Ask agent to set up the project — the composer-insert half of the setup
+ * dispatch flow (the empty-state button). Two lines, exactly like
+ * {@link composeReviewCommand}:
+ *
+ *   1. `/opendoor-setup` — the Pi-extension prompt command. The extension
+ *      treats the rest of the insert as the spawned conversation's prompt
+ *      (verbatim; a bare `/opendoor-setup` falls back to the same
+ *      instruction).
+ *   2. The skill-delegating setup instruction ({@link setupProjectPrompt}):
+ *      when the extension IS installed it becomes the spawned setup
+ *      conversation's prompt; when NO extension is installed the agent reading
+ *      this text as an ordinary prompt performs the same setup in the current
+ *      conversation (the documented degradation).
+ */
+export function composeSetupCommand(): string {
+  return `${OPENDOOR_SETUP_COMMAND_LINE}\n${setupProjectPrompt()}`;
 }

@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import type { ItemRecord } from "../doorstop-contract.js";
 import {
   composeReviewCommand,
+  composeSetupCommand,
   draftChildRequirementPrompt,
   explainItemPrompt,
   fixSuspectLinksPrompt,
@@ -299,27 +300,44 @@ describe("validatePrompt", () => {
 describe("setupProjectPrompt", () => {
   it("pins the exact wording", () => {
     expect(setupProjectPrompt()).toBe(
-      "Set up a Doorstop requirements project in this workspace. Use the `ask_user` tool to ask the user " +
-        "two questions before creating anything: what the first requirements document should be called " +
-        "(default: REQ) and whether item text should be shown in the opendoor panel (default: no). Run `git init` if the workspace is not a git repository. Then run `doorstop create <chosen UID prefix> " +
-        "./<prefix-derived folder: REQ to reqs, URD to urds>` in the workspace root and `doorstop` to confirm " +
-        "it validates. If `.pi-web/opendoor.json` does not exist, create it with " +
-        '{"version": 1} plus "showAdditionalAttribute": ["text"] when the user opted into showing text; leave ' +
-        "publish.target, discovery.excludedDirectories, and commitAfterReview at their defaults. Commit the " +
-        "created `.doorstop.yml`, requirements tree, and settings file.",
+      "Set up a Doorstop requirements project in this workspace. Use the `doorstop-setup` skill and follow " +
+        "it exactly, including asking the user its two questions before creating anything (default answers: " +
+        "first document REQ, item text not shown in the opendoor panel). If the skill is unavailable, stop and " +
+        "report that instead of improvising.",
     );
   });
 
-  it("names the ask_user tool, the create command, the settings file, and both stated defaults", () => {
+  it("delegates the procedure to the doorstop-setup skill instead of restating it", () => {
     const prompt = setupProjectPrompt();
-    expect(prompt).toContain("ask_user");
-    expect(prompt).toContain("`doorstop create <chosen UID prefix> ./<prefix-derived folder: REQ to reqs, URD to urds>`");
-    expect(prompt).toContain("`git init`");
-    expect(prompt).toContain("not a git repository");
-    expect(prompt).toContain("`.pi-web/opendoor.json`");
-    expect(prompt).toContain("(default: REQ)");
-    expect(prompt).toContain('"showAdditionalAttribute": ["text"]');
-    expect(prompt).toContain("workspace root");
+    expect(prompt).toContain("doorstop-setup");
+    // The skill is the single source of the bootstrap steps — the prompt
+    // carries none of them (including the v3.2 per-document .doorstop.yml
+    // shape the skill owns, which the old prompt got wrong with a root-level
+    // path).
+    expect(prompt).not.toContain("doorstop create");
+    expect(prompt).not.toContain("git init");
+    expect(prompt).not.toContain("opendoor.json");
+    expect(prompt).not.toContain(".doorstop.yml");
+    // The user-facing decisions and their defaults stay inline (skill step 1),
+    // and a skill-less host degrades loudly instead of improvising.
+    expect(prompt).toContain("first document REQ");
+    expect(prompt).toContain("item text not shown");
+    expect(prompt).toContain("unavailable");
+  });
+});
+
+describe("composeSetupCommand", () => {
+  it("pins the exact two-line command + skill-delegating insert", () => {
+    expect(composeSetupCommand()).toBe(`/opendoor-setup\n${setupProjectPrompt()}`);
+  });
+
+  it("puts the command alone on line 1 so the extension's verbatim-prompt parse is unambiguous", () => {
+    const [first, ...rest] = composeSetupCommand().split("\n");
+    expect(first).toBe("/opendoor-setup");
+    // Exactly two lines: the command and the instruction (the extension's
+    // spawned prompt is everything after the newline, verbatim).
+    expect(rest).toHaveLength(1);
+    expect(rest[0]).toBe(setupProjectPrompt());
   });
 });
 
@@ -386,6 +404,7 @@ describe("prompt word budget", () => {
       reviewReadinessPrompt(makeItem({ uid: "REQ006", text: "" })),
       validatePrompt(),
       setupProjectPrompt(),
+      composeSetupCommand(),
       composeReviewCommand(item),
     ];
     for (const prompt of prompts) {

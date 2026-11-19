@@ -3,7 +3,7 @@
 // Build the opendoor package: esbuild-bundle the browser entry from
 // src/browser/pi-web-plugin.ts into dist/browser/pi-web-plugin.js, the paired
 // server entry from src/server-plugin.ts into dist/server-plugin.js, and the
-// Pi extension from src/pi-extension/opendoor-review.ts into
+// Pi extension from src/pi-extension/index.ts into
 // dist/pi-extension/index.js, then write the INSTALLED-root plugin manifest
 // into dist/package.json.
 //
@@ -15,7 +15,8 @@
 // bundle: browser platform; server bundle: node platform — the type-only
 // `@jmfederico/pi-web/server-plugin-api` imports erase at build time; extension
 // bundle: node platform — its type-only `@earendil-works/pi-coding-agent`
-// import erases and its relative metadata import is inlined, so the shipped
+// import erases and its relative metadata/prompt imports are inlined, so the
+// shipped
 // extension is self-contained).
 //
 // TWO INSTALL ROOTS, ONE PACKAGE (relay `opendoor-dispatch-redesign` M1). The
@@ -41,7 +42,8 @@
 //                             provider + doorstop.run backend); sits OUTSIDE
 //                             browser/ so it is never browser-public
 //   pi-extension/index.js    — bundled Node ESM Pi extension entry
-//                             (`/opendoor-review` session dispatch)
+//                             (`/opendoor-review` + `/opendoor-setup`
+//                             session dispatch)
 //
 // The narrow `browserRoot: "dist/browser"` (root manifest) / `"browser"`
 // (dist manifest) keeps the server module, extension, source, and package
@@ -71,7 +73,7 @@ const browserEntrySource = resolve(srcDir, "browser", "pi-web-plugin.ts");
 const browserEntryOutput = resolve(outDir, "browser", "pi-web-plugin.js");
 const serverEntrySource = resolve(srcDir, "server-plugin.ts");
 const serverEntryOutput = resolve(outDir, "server-plugin.js");
-const extensionEntrySource = resolve(srcDir, "pi-extension", "opendoor-review.ts");
+const extensionEntrySource = resolve(srcDir, "pi-extension", "index.ts");
 const extensionEntryOutput = resolve(outDir, "pi-extension", "index.js");
 
 if (isDirectExecution()) {

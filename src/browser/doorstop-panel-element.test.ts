@@ -13,7 +13,7 @@ import {
   EMPTY_WORKSPACE_MESSAGE,
   type DoorstopPanelBodyElement,
 } from "./doorstop-panel-elements.js";
-import { setupProjectPrompt } from "./doorstop-prompts.js";
+import { composeSetupCommand } from "./doorstop-prompts.js";
 import { text, tree } from "../test-support.js";
 import {
   flushMicro,
@@ -52,7 +52,7 @@ describe("DoorstopPanelBodyElement (toolbar + empty/loading/error/stale states)"
     expect(root.querySelector(".doorstop-doc-prefix")?.textContent).toBe("All");
   });
 
-  it("inserts the setup prompt and focuses the editor when the empty state's button is clicked", async () => {
+  it("inserts the /opendoor-setup dispatch command and focuses the editor when the empty state's button is clicked", async () => {
     const insertText = vi.fn();
     const focusPrompt = vi.fn();
     const { body } = await mountBody(() => Promise.resolve(makeResult([], [])), { insertText, focusPrompt });
@@ -64,7 +64,7 @@ describe("DoorstopPanelBodyElement (toolbar + empty/loading/error/stale states)"
     button?.click();
     await flushMicro(body);
 
-    expect(insertText).toHaveBeenLastCalledWith(setupProjectPrompt());
+    expect(insertText).toHaveBeenLastCalledWith(composeSetupCommand());
     expect(focusPrompt).toHaveBeenCalled();
   });
 

@@ -63,13 +63,19 @@ and the Pi extension (`/opendoor-review`).
   its header for timeouts and per-workspace serialization. The entry declares no
   `requires` and no `start()`: the retired `doorstop.ask-agent` dispatch could
   not live there (provider-cycle rule) — see `src/server-plugin.ts`.
-- **Pi extension** (`src/pi-extension/opendoor-review.ts`, bundled to
-  `dist/pi-extension/index.js`, declared by `pi.extensions`) registers
-  `/opendoor-review <UID> [instruction…]`: it publishes the public `opendoor`
-  metadata (`{ schema: 1, op: "review", uids }`) and asks PI WEB's per-session
-  dispatch bridge to start an independent conversation in the same project (the
-  `spawn_session` rules, model/thinking inherited), reporting every outcome in
-  the initiating conversation — the pathway **Start review session** drives.
+- **Pi extension** (`src/pi-extension/index.ts`, bundled to
+  `dist/pi-extension/index.js`, declared by `pi.extensions`) registers two
+  prompt commands over the shared session-dispatch bridge
+  (`src/pi-extension/session-dispatch.ts`):
+  `/opendoor-review <UID> [instruction…]` publishes the public `opendoor`
+  metadata (`{ schema: 1, op: "review", uids }`), and `/opendoor-setup
+  [instruction…]` starts a metadata-less project-setup conversation whose
+  instruction delegates the procedure to the `doorstop-setup` skill. Both ask
+  PI WEB's per-session dispatch bridge to start an independent conversation in
+  the same project (the `spawn_session` rules, model/thinking inherited),
+  reporting every outcome in the initiating conversation — the pathways
+  **Start review session** (item palette) and **Ask agent to set up the
+  project** (empty state) drive.
 
 Dispatch (`src/browser/doorstop-panel-element.ts`) uses
 `context.peer.request("doorstop.run", …)` (the review-commit flag rides along
@@ -236,6 +242,17 @@ hidden in the Findings view) and `status-bar` (see below).
   still a self-sufficient review instruction, so the review happens in the current
   conversation; a refused dispatch is reported in the chat by the extension (see
   **Session metadata and session-list row labels** in the feature spec).
+- The document-less workspace's **Ask agent to set up the project** button
+  works the same way: it inserts `/opendoor-setup` plus the setup instruction
+  (status bar: a quiet `ok` **setup dispatch** row), and the extension spawns an
+  independent `Doorstop setup` conversation. The instruction delegates the
+  procedure to the `doorstop-setup` skill — the single source of the bootstrap
+  steps — and still names the two ask-first questions and their defaults
+  (first document `REQ`, item text not shown), so the no-extension fallback
+  performs the same setup in the current conversation. As with review, the
+  button press only inserts — the subsession starts when the prompt is sent
+  (the browser plugin API has no spawn/send surface; a true one-click spawn is
+  a host-feature dependency — see the feature spec).
 - Fingerprints and requirement state are recomputed in the browser from the YAML
   files; everything mutating goes through the visible `doorstop` CLI — paired,
   headlessly via the server entry, or in a workspace terminal when unpaired —
@@ -258,7 +275,8 @@ npm run dev            # watch build
 ## Installing the plugin locally (id `opendoor`)
 
 The package carries two independently enabled halves: the **PI WEB plugin**
-(browser + server entries) and the **Pi extension** (`/opendoor-review`). The
+(browser + server entries) and the **Pi extension** (`/opendoor-review` +
+`/opendoor-setup`). The
 repository-root `package.json` is the npm-package-root manifest, so both halves
 come from ONE install through **Settings → Pi packages** (npm name, git/URL or a
 local source); the `ln -s dist` route below remains for plugin-only development.
@@ -290,7 +308,8 @@ the paired server module); if it is missing, the server module failed to load
 
 Installing the package loads the extension; enabling the PI WEB plugin is a
 separate decision. After installing or updating the package, run `/reload` in
-each idle conversation so `/opendoor-review` is registered there (an ordinary
+each idle conversation so `/opendoor-review` and `/opendoor-setup` are
+registered there (an ordinary
 Pi-resource change — no provider restart). The extension needs PI WEB's
 session-dispatch bridge (1.202610.x); on an older host it reports "requires PI
 WEB's session dispatch bridge" and starts nothing.
