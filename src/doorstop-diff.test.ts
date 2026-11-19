@@ -132,6 +132,24 @@ describe("diffItemFields (semantic field compare)", () => {
     expect(same.ref).toBeUndefined();
   });
 
+  it("diffs the RAW stored ref when the record carries a raw twin", () => {
+    // The raw strings are what the stamp hashes and what a publish shows; a
+    // resolution-only difference (document moved, raw untouched) is NOT a
+    // review-relevant change.
+    const rawOnlyMoved = diffItemFields(
+      diffItem({ ref: "reqs/old-docs/x.md", refRaw: "x.md" }),
+      diffItem({ ref: "reqs/new-docs/x.md", refRaw: "x.md" }),
+      makeDocument(),
+    );
+    expect(rawOnlyMoved.ref).toBeUndefined();
+    const rawChanged = diffItemFields(
+      diffItem({ ref: "reqs/docs/x.md", refRaw: "x.md" }),
+      diffItem({ ref: "reqs/docs/y.md", refRaw: "y.md" }),
+      makeDocument(),
+    );
+    expect(rawChanged.ref).toEqual({ before: "x.md", after: "y.md" });
+  });
+
   it("reports a references-list change (and only when the list serializes differently)", () => {
     const before = diffItem({ references: [{ type: "file", path: "docs/a.md" }] });
     const after = diffItem({ references: [{ type: "file", path: "docs/a.md" }, { type: "file", path: "docs/b.md" }] });

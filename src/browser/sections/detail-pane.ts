@@ -13,7 +13,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { trashIconSvg } from "../doorstop-panel-icons.js";
 import type { DoorstopPanelSectionsApi } from "../doorstop-panel-section-host.js";
 import { type DoorstopIndex, type ItemRecord, type LinkRecord } from "../../doorstop-contract.js";
-import { computeItemStamp } from "../../doorstop-state.js";
+import { computeItemStamp, doorstopReferencePathFound } from "../../doorstop-state.js";
 import type { DiffLine, ItemFieldDiff } from "../../doorstop-diff.js";
 import { type DoorstopBaselineView } from "../doorstop-panel-controller.js";
 import type { DoorstopWorkspaceResult } from "../doorstop-panel.js";
@@ -269,16 +269,23 @@ export function renderLinksIn(
 }
 
 export function renderReferences(host: DoorstopPanelSectionsApi, item: ItemRecord, index: DoorstopIndex): TemplateResult {
+  // The RAW stored paths are shown (refRaw/referencesRaw when the
+  // resolution is not a no-op): they are what the file says and what
+  // `doorstop` matches (find_ref filename semantics) — a resolved form
+  // could name a path that exists nowhere while the ref is perfectly
+  // valid. Found/missing uses the same shared matcher as the
+  // missing-reference chip.
   const paths: string[] = [];
-  if (item.ref !== "") paths.push(item.ref);
-  if (item.references !== undefined) {
-    for (const reference of item.references) paths.push(reference.path);
+  if (item.ref !== "") paths.push(item.refRaw ?? item.ref);
+  const storedReferences = item.referencesRaw ?? item.references;
+  if (storedReferences !== undefined) {
+    for (const reference of storedReferences) paths.push(reference.path);
   }
   if (paths.length === 0) return html`<p class="doorstop-muted">No file references.</p>`;
   return html`
     <div class="doorstop-links" aria-label="File references">
       ${paths.map((path) => {
-        const found = index.knownFilePaths.has(path);
+        const found = doorstopReferencePathFound(index.knownFilePaths, path);
         return html`
           <div class="doorstop-link-row">
             <code>${path}</code>

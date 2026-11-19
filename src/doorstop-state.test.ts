@@ -512,6 +512,83 @@ describe("computeItemStamp — byte fidelity against REAL Doorstop fixtures", ()
     expect(computeItemStamp(reversed, configOf(re006), true)).toBe(re006.reviewStamp);
     expect(computeItemStamp(reversed, configOf(re006), false)).toBe(re006.stamp);
   });
+
+  // Regression (workspace newvps): a document in a SUBDIRECTORY with a
+  // non-empty `ref`/`references` — the fixture set never covered it, and the
+  // stamp hashed the RESOLVED path (`reqs/…`) where Doorstop hashes the RAW
+  // stored string. Every such item looked "unreviewed changes" forever and
+  // `doorstop review` (which writes the raw-value stamp) could never clear
+  // it. The stamps below were generated with REAL Doorstop v3.2
+  // (`doorstop review`) in a temp project whose document lives in `reqs/`.
+  it("stamps the RAW ref of a subdirectory document (real Doorstop v3.2 vector)", () => {
+    const config: DoorstopDocumentConfig = {
+      directoryPath: "reqs",
+      configPath: "reqs/.doorstop.yml",
+      prefix: "REQ",
+      digits: 3,
+      separator: "",
+      itemformat: "yaml",
+      extra: {},
+    };
+    // Stored reviewed stamp, exactly as `doorstop review REQ001` wrote it:
+    // 2g3ziJIkdlfANY9MJTv-ossonkI6PjnFcgvKVwRGoxY=
+    const stampable: DoorstopStampableItem = {
+      uid: "REQ001",
+      text: "The system shall provision fixed guest RAM.",
+      // resolved display form; the RAW stored ref is what the stamp hashes
+      ref: "docs/refs/spec.txt",
+      refRaw: "spec.txt",
+      links: [],
+      attributes: {},
+    };
+    expect(computeItemStamp(stampable, config, true)).toBe(
+      "2g3ziJIkdlfANY9MJTv-ossonkI6PjnFcgvKVwRGoxY=",
+    );
+    // the resolved form alone (no refRaw) hashes differently — the old bug
+    expect(
+      computeItemStamp({ uid: stampable.uid, text: stampable.text, ref: stampable.ref, links: [], attributes: {} }, config, true),
+    ).not.toBe("2g3ziJIkdlfANY9MJTv-ossonkI6PjnFcgvKVwRGoxY=");
+  });
+
+  it("stamps the RAW reference paths of a subdirectory document (real Doorstop v3.2 vector)", () => {
+    const config: DoorstopDocumentConfig = {
+      directoryPath: "reqs",
+      configPath: "reqs/.doorstop.yml",
+      prefix: "REQ",
+      digits: 3,
+      separator: "",
+      itemformat: "yaml",
+      extra: {},
+    };
+    // Stored reviewed stamp, exactly as `doorstop review REQ002` wrote it:
+    // N9fV963ZwengM-UzqEo1nFscFvZ3MN_51sIM6FhQuKM=
+    const stampable: DoorstopStampableItem = {
+      uid: "REQ002",
+      text: "Reference-backed requirement.",
+      ref: "",
+      references: [{ type: "file", path: "docs/refs/spec.txt" }],
+      referencesRaw: [{ type: "file", path: "docs/refs/spec.txt" }],
+      links: [],
+      attributes: {},
+    };
+    // Here resolved happens to equal raw (root-anchored path), so the stamp
+    // is identical either way — the pin is the ENTRY SHAPE (the rebuilt
+    // {type, path} dict Doorstop hashes).
+    expect(computeItemStamp(stampable, config, true)).toBe(
+      "N9fV963ZwengM-UzqEo1nFscFvZ3MN_51sIM6FhQuKM=",
+    );
+    const withoutRaw: DoorstopStampableItem = {
+      uid: stampable.uid,
+      text: stampable.text,
+      ref: "",
+      references: [{ type: "file", path: "docs/refs/spec.txt" }],
+      links: [],
+      attributes: {},
+    };
+    expect(computeItemStamp(withoutRaw, config, true)).toBe(
+      "N9fV963ZwengM-UzqEo1nFscFvZ3MN_51sIM6FhQuKM=",
+    );
+  });
 });
 
 // --- schema-gap pins (extended reviewed attributes at the YAML 1.1/1.2 --------
@@ -950,6 +1027,76 @@ describe("computeItemStates — synthetic suspect-link scenario", () => {
     const chips = index.items.map((item) => [...item.stateKeys]);
     computeItemStates(index);
     expect(index.items.map((item) => [...item.stateKeys])).toEqual(chips);
+  });
+});
+
+describe("computeItemStates — subdirectory refs (raw vs resolved, newvps regression)", () => {
+  const reqConfig = makeDocument({ prefix: "REQ", directoryPath: "reqs" });
+  // REAL Doorstop v3.2 stamp for this item (temp project, `doorstop review`):
+  // 2g3ziJIkdlfANY9MJTv-ossonkI6PjnFcgvKVwRGoxY=
+  const doorstopReviewStamp = "2g3ziJIkdlfANY9MJTv-ossonkI6PjnFcgvKVwRGoxY=";
+
+  // The record the model chain now produces for
+  //   ref: spec.txt            (document dir: reqs/ → resolved docs/refs/spec.txt)
+  //   reviewed: <doorstop stamp>
+  const reviewed = makeItem({
+    uid: "REQ001",
+    documentPrefix: "REQ",
+    path: "reqs/REQ001.yml",
+    text: "The system shall provision fixed guest RAM.",
+    ref: "docs/refs/spec.txt",
+    refRaw: "spec.txt",
+    reviewed: doorstopReviewStamp,
+  });
+
+  function scenarioIndex(knownFilePaths: ReadonlySet<string>): DoorstopIndex {
+    const index = makeIndex([reviewed]);
+    index.documents = [reqConfig];
+    index.byPrefix = new Map([[reqConfig.prefix, reqConfig]]);
+    index.knownFilePaths = new Set(knownFilePaths);
+    return index;
+  }
+
+  it("shows 'reviewed' when the stored stamp is Doorstop's raw-ref stamp", () => {
+    const index = scenarioIndex(new Set(["docs/refs/spec.txt"]));
+    computeItemStates(index);
+    expect(index.byUid.get("REQ001")!.stateKeys).toContain("reviewed");
+    expect(index.byUid.get("REQ001")!.stateKeys).not.toContain("unreviewed");
+    expect(index.counts.unreviewedChanges).toBe(0);
+  });
+
+  it("shows 'unreviewed' only when the content really changed", () => {
+    reviewed.text = "edited after review";
+    const index = scenarioIndex(new Set(["docs/refs/spec.txt"]));
+    computeItemStates(index);
+    expect(index.byUid.get("REQ001")!.stateKeys).toContain("unreviewed");
+    expect(index.findings).toContainEqual(
+      expect.objectContaining({ severity: "warning", uid: "REQ001", message: "unreviewed changes" }),
+    );
+    reviewed.text = "The system shall provision fixed guest RAM.";
+  });
+
+  it("finds a ref that matches an indexed file by NAME (doorstop find_ref parity)", () => {
+    // The ref resolves to reqs/docs/refs/spec.txt — a path that exists
+    // nowhere — but a tracked file named spec.txt exists; Doorstop finds the
+    // ref by filename, so no missing-reference chip.
+    const index = scenarioIndex(new Set(["spec/01-audit.md", "docs/refs/spec.txt"]));
+    computeItemStates(index);
+    expect(index.byUid.get("REQ001")!.stateKeys).not.toContain("missing-reference");
+    expect(index.counts.missingReferences).toBe(0);
+  });
+
+  it("flags a ref no indexed file names, with the RAW path in the message", () => {
+    const index = scenarioIndex(new Set(["docs/refs/other.txt"]));
+    computeItemStates(index);
+    expect(index.byUid.get("REQ001")!.stateKeys).toContain("missing-reference");
+    expect(index.findings).toContainEqual(
+      expect.objectContaining({
+        severity: "error",
+        uid: "REQ001",
+        message: "external reference not found: spec.txt",
+      }),
+    );
   });
 });
 

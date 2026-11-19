@@ -125,8 +125,11 @@ export interface DoorstopItemReference {
    *  the model chain resolves them against the owning document's
    *  {@link DoorstopDocumentConfig.directoryPath} into this root-relative
    *  form (the {@link DoorstopIndex.knownFilePaths} path format). The
-   *  missing-reference chip compares these resolved paths against
-   *  {@link DoorstopIndex.knownFilePaths}. */
+   *  missing-reference chip decides found/missing with the shared
+   *  reference-path matcher (doorstopReferencePathFound), which mirrors
+   *  Doorstop's find_ref filename semantics instead of a plain index hit.
+   *  Stamping ignores this field — computeItemStamp hashes the RAW stored
+   *  path (referencesRaw / ItemRecord.refRaw). */
   path: string;
   /** Optional search keyword for matching the reference inside the file. */
   keyword?: string;
@@ -175,10 +178,28 @@ export interface ItemRecord {
   text: string;
   /** Single external file reference (legacy Doorstop `ref`); "" when none.
    *  Workspace-root-relative after model-chain normalization (resolved from
-   *  the item file's directory, like {@link DoorstopItemReference.path}). */
+   *  the item file's directory, like {@link DoorstopItemReference.path}) —
+   *  the DISPLAY/lookup form. The raw stored string travels separately in
+   *  {@link ItemRecord.refRaw} for stamping parity. */
   ref: string;
+  /** The `ref` string EXACTLY as Doorstop stores and stamps it
+   *  (`Item._data["ref"]`: parsed value, stripped — `Item.stamp` hashes
+   *  this, never the resolved path). OMITTED when the resolution is a
+   *  no-op (`ref` already equals it — a document at the workspace root or
+   *  a root-anchored ref), so simple records stay light; the stamp reads
+   *  `refRaw ?? ref`. Without this field a document in a SUBDIRECTORY
+   *  with a non-empty ref could never look "reviewed": Doorstop stamps
+   *  `01-x.md`, the resolved form hashes `reqs/01-x.md`. */
+  refRaw?: string;
   /** External file references; OMITTED when the item has none. */
   references?: DoorstopItemReference[];
+  /** The `references` entries EXACTLY as Doorstop stores and stamps them
+   *  (same {type, path, keyword?, sha?} rebuild order as Doorstop's
+   *  `Item._set_attributes`, but with the RAW stored paths — stripped,
+   *  NOT resolved). OMITTED when every raw path equals its resolved
+   *  `references` counterpart (resolution no-op); the stamp reads
+   *  `referencesRaw ?? references`. */
+  referencesRaw?: DoorstopItemReference[];
   /** Parent links in file order (Doorstop stores them sorted by UID). */
   links: LinkRecord[];
   /** The item's own fingerprint at last review (`reviewed` attribute);
@@ -365,7 +386,7 @@ export interface DoorstopParseResult {
  *  object must supply every listed field). */
 export type DoorstopStampableItem = Pick<
   ItemRecord,
-  "uid" | "text" | "ref" | "references" | "links" | "attributes"
+  "uid" | "text" | "ref" | "refRaw" | "references" | "referencesRaw" | "links" | "attributes"
 >;
 
 /**

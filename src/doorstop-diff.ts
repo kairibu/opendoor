@@ -203,11 +203,19 @@ export function diffItemFields(
     linksRemoved,
     extended,
   };
-  if (before.ref !== after.ref) diff.ref = { before: before.ref, after: after.ref };
-  if (serializeReferences(before.references) !== serializeReferences(after.references)) {
+  // The diff shows the RAW stored values (`refRaw`/`referencesRaw` when the
+  // resolution is not a no-op) — the strings a `doorstop publish`/edit would
+  // show, and the values whose change actually invalidates a review stamp.
+  const beforeRef = before.refRaw ?? before.ref;
+  const afterRef = after.refRaw ?? after.ref;
+  if (beforeRef !== afterRef) diff.ref = { before: beforeRef, after: afterRef };
+  if (
+    serializeReferences(before.referencesRaw ?? before.references) !==
+    serializeReferences(after.referencesRaw ?? after.references)
+  ) {
     diff.references = {
-      before: before.references === undefined ? [] : before.references,
-      after: after.references === undefined ? [] : after.references,
+      before: before.referencesRaw ?? (before.references === undefined ? [] : before.references),
+      after: after.referencesRaw ?? (after.references === undefined ? [] : after.references),
     };
   }
   return diff;

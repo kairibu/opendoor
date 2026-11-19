@@ -153,10 +153,12 @@ export function draftChildRequirementPrompt(parent: ItemRecord, childPrefix: str
   );
 }
 
-/** Workspace-root-relative file references of an item (ref + references). */
+/** Stored file reference paths of an item (ref + references) — the RAW forms
+ *  (refRaw/referencesRaw when the resolution is not a no-op), since these
+ *  name the files the way Doorstop itself matches them (find_ref). */
 function referencePaths(item: ItemRecord): string[] {
-  const paths = item.references?.map((reference) => reference.path) ?? [];
-  return item.ref === "" ? paths : [item.ref, ...paths];
+  const paths = (item.referencesRaw ?? item.references)?.map((reference) => reference.path) ?? [];
+  return item.ref === "" ? paths : [item.refRaw ?? item.ref, ...paths];
 }
 
 /**

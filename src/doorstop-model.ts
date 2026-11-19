@@ -337,16 +337,35 @@ function normalizeRef(value: unknown): string {
   return String(value).trim();
 }
 
-/** Doorstop `references` array semantics + yaml_validator checks. Paths are
- *  resolved against the document directory; `keyword`/`sha` are preserved.
- *  Non-conforming entries become warnings and are skipped (Doorstop fails the
- *  whole item load instead — the model prefers a non-fatal diagnostic). */
+/** Whether the raw and resolved reference lists diverge anywhere (the
+ *  comparison the parse uses to decide whether the stamp-relevant raw list
+ *  must be carried on the record). Lists are validated in one pass, so they
+ *  have identical entry counts and key sets — only paths can differ. */
+function referencesDiffer(
+  raw: readonly DoorstopItemReference[],
+  resolved: readonly DoorstopItemReference[],
+): boolean {
+  for (let index = 0; index < raw.length; index += 1) {
+    if (raw[index]!.path !== resolved[index]!.path) return true;
+  }
+  return false;
+}
+
+/** Doorstop `references` array semantics + yaml_validator checks. Returns the
+ *  RESOLVED entry list (paths resolved against the document directory — the
+ *  display/lookup form) alongside the RAW one (paths only stripped, exactly
+ *  what Doorstop stores and stamps). Both lists share one validation pass,
+ *  so they always have the same entries in the same order; the raw list is
+ *  the stamp input only when the two actually differ (see
+ *  parseDoorstopItem). `keyword`/`sha` are preserved. Non-conforming
+ *  entries become warnings and are skipped (Doorstop fails the whole item
+ *  load instead — the model prefers a non-fatal diagnostic). */
 function normalizeReferences(
   value: unknown,
   baseDir: string,
   diagnostics: DiscoveryDiagnostic[],
   path: string,
-): DoorstopItemReference[] | undefined {
+): { resolved: DoorstopItemReference[]; raw: DoorstopItemReference[] } | undefined {
   if (value === undefined) return undefined;
   if (value === null) {
     // yaml_validator.py: `references:` (explicit null) fails the WHOLE item
@@ -369,6 +388,7 @@ function normalizeReferences(
     return undefined;
   }
   const out: DoorstopItemReference[] = [];
+  const rawOut: DoorstopItemReference[] = [];
   for (const entry of value) {
     if (!isRecordLike(entry)) {
       diagnostics.push({ severity: "warning", path, message: "'references' member must be a dictionary" });
@@ -396,9 +416,10 @@ function normalizeReferences(
       diagnostics.push({ severity: "warning", path, message: "'references' member's 'keyword' must be a string value" });
       continue;
     }
+    const rawPath = (entry["path"] as string).trim();
     const reference: DoorstopItemReference = {
       type: "file",
-      path: resolveRefPath(baseDir, entry["path"] as string),
+      path: resolveRefPath(baseDir, rawPath),
     };
     if (typeof entry["keyword"] === "string") reference.keyword = entry["keyword"] as string;
     // Doorstop never validates `sha`: a non-string value keeps the entry
@@ -406,9 +427,15 @@ function normalizeReferences(
     // contract pins `sha` to string, so a non-string sha is simply omitted
     // from the normalized form — the `raw` escape hatch preserves it.
     if (typeof entry["sha"] === "string") reference.sha = entry["sha"] as string;
+    // The raw twin mirrors the rebuilt entry shape; only the path differs
+    // (stored form, not resolved).
+    const rawReference: DoorstopItemReference = { type: "file", path: rawPath };
+    if (reference.keyword !== undefined) rawReference.keyword = reference.keyword;
+    if (reference.sha !== undefined) rawReference.sha = reference.sha;
     out.push(reference);
+    rawOut.push(rawReference);
   }
-  return out.length > 0 ? out : undefined;
+  return out.length > 0 ? { resolved: out, raw: rawOut } : undefined;
 }
 
 /** Doorstop `links` semantics: each entry is either a bare UID string or a
@@ -669,9 +696,22 @@ function buildItemRecord(
   item.text = loadText(parsed["text"]);
   const ref = hasOwn(parsed, "ref") ? normalizeRef(parsed["ref"]) : "";
   item.ref = ref === "" ? "" : resolveRefPath(config.directoryPath, ref);
+  // The raw string is what Doorstop stamps (`Item.stamp` hashes
+  // `self._data["ref"]`); record it whenever the resolution is NOT a no-op
+  // so the stamp chain can hash the stored form (computeItemStamp reads
+  // `refRaw ?? ref`). An empty ref resolves to "" — nothing to carry.
+  if (ref !== "" && item.ref !== ref) item.refRaw = ref;
   if (hasOwn(parsed, "references")) {
     const references = normalizeReferences(parsed["references"], config.directoryPath, diagnostics, path);
-    if (references !== undefined) item.references = references; // OMITTED when none
+    if (references !== undefined) {
+      item.references = references.resolved; // OMITTED when none
+      // Same stamping-parity rule for `references`: the resolved list is the
+      // display form; the RAW (stripped) paths are what Doorstop hashes. The
+      // raw list mirrors the rebuilt entry shape ({type, path, keyword?,
+      // sha?} — the key order `Item._set_attributes` fixes before hashing)
+      // and is omitted entirely when no path was actually changed.
+      if (referencesDiffer(references.raw, references.resolved)) item.referencesRaw = references.raw;
+    }
   }
   if (hasOwn(parsed, "links")) item.links = normalizeLinks(parsed["links"], diagnostics, path);
   if (hasOwn(parsed, "reviewed")) item.reviewed = reviewedFrom(parsed["reviewed"], path, diagnostics);

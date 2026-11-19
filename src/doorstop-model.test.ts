@@ -308,6 +308,19 @@ describe("reference/ref path normalization", () => {
     expect(parse("reqs/REQ/REQ001.yml", "").item.ref).toBe("");
   });
 
+  it("carries the raw ref only when the resolution is not a no-op (stamp parity)", () => {
+    // resolved ≠ raw → the raw string rides on the record for the stamp
+    const changed = parse("reqs/REQ/REQ001.yml", "ref: test-tst001.c").item;
+    expect(changed.ref).toBe("reqs/REQ/test-tst001.c");
+    expect(changed.refRaw).toBe("test-tst001.c");
+    // document at the workspace root → resolution is a no-op → no raw twin
+    const rooted = parse("REQ001.yml", "ref: docs/x.md", { directoryPath: "", configPath: ".doorstop.yml" }).item;
+    expect(rooted.ref).toBe("docs/x.md");
+    expect(rooted.refRaw).toBeUndefined();
+    // empty ref → nothing to carry
+    expect(parse("reqs/REQ/REQ001.yml", "ref: ''").item.refRaw).toBeUndefined();
+  });
+
   it("preserves sha and keyword entries, resolving paths", () => {
     const content = [
       "references:",
@@ -315,13 +328,46 @@ describe("reference/ref path normalization", () => {
       "    sha: 28c16553011a46bca9b78d189f8fd30c59c4138a1b6a9a4961f525849d48037e",
       "    type: file",
     ].join("\n");
-    expect(parse("reqs/REQ/REQ001.yml", content).item.references).toEqual([
+    const { item } = parse("reqs/REQ/REQ001.yml", content);
+    expect(item.references).toEqual([
       {
         type: "file",
         path: "reqs/REQ/files/a.file",
         sha: "28c16553011a46bca9b78d189f8fd30c59c4138a1b6a9a4961f525849d48037e",
       },
     ]);
+    // the raw twin carries the STORED paths in the same rebuilt entry shape
+    expect(item.referencesRaw).toEqual([
+      {
+        type: "file",
+        path: "files/a.file",
+        sha: "28c16553011a46bca9b78d189f8fd30c59c4138a1b6a9a4961f525849d48037e",
+      },
+    ]);
+  });
+
+  it("omits referencesRaw when every stored path already equals its resolution", () => {
+    const content = [
+      "references:",
+      "  - type: file",
+      "    path: docs/refs/spec.txt",
+    ].join("\n");
+    const { item } = parse("REQ001.yml", content, { directoryPath: "", configPath: ".doorstop.yml" });
+    expect(item.references).toEqual([{ type: "file", path: "docs/refs/spec.txt" }]);
+    expect(item.referencesRaw).toBeUndefined();
+  });
+
+  it("keeps the stored path verbatim in referencesRaw when it differs only cosmetically", () => {
+    // A leading slash resolves away (empty segment) but Doorstop stamps the
+    // stored string verbatim — so the raw twin keeps it.
+    const content = [
+      "references:",
+      "  - type: file",
+      "    path: /docs/refs/spec.txt",
+    ].join("\n");
+    const { item } = parse("REQ001.yml", content, { directoryPath: "", configPath: ".doorstop.yml" });
+    expect(item.references).toEqual([{ type: "file", path: "docs/refs/spec.txt" }]);
+    expect(item.referencesRaw).toEqual([{ type: "file", path: "/docs/refs/spec.txt" }]);
   });
 
   it("emits warnings (not throws) for non-conforming reference entries", () => {

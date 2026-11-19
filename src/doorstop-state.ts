@@ -562,13 +562,21 @@ export const computeItemStamp: ComputeItemStamp = (
   config: DoorstopDocumentConfig,
   includeLinks: boolean = true,
 ): string => {
-  const parts: string[] = [item.uid, item.text, item.ref];
+  // Doorstop stamps the RAW stored values (`Item.stamp` hashes
+  // `self._data["ref"]` / `self._data["references"]`), while the record's
+  // `ref`/`references` carry the workspace-root-relative RESOLVED display
+  // forms. The raw twins ride on the record when the resolution is not a
+  // no-op (`refRaw`/`referencesRaw`, set by parseDoorstopItem); a partial
+  // stampable object without them falls back to its `ref`/`references`,
+  // which are then already raw (hand-built test objects, root-directory
+  // documents).
+  const parts: string[] = [item.uid, item.text, item.refRaw ?? item.ref];
 
   // Doorstop: `if self.references:` — appended as the WHOLE Python list, so
   // the parts are the repr of each nested dict; an empty list contributes
   // nothing (falsy).
   if (item.references !== undefined && item.references.length > 0) {
-    parts.push(pyStr(item.references));
+    parts.push(pyStr(item.referencesRaw ?? item.references));
   }
 
   if (includeLinks) {
@@ -588,6 +596,36 @@ export const computeItemStamp: ComputeItemStamp = (
 
   return stampFromFingerprintParts(parts);
 };
+
+// --- reference-path matching (doorstop find_ref parity) -----------------------
+
+/**
+ * Whether a reference path names a file the discovery walk enumerated —
+ * the shared predicate behind the missing-reference chip, the detail
+ * pane's "not found" markers and the prompt reference lists.
+ *
+ * Doorstop's `find_ref` (core/reference_finder.py) does NOT resolve the
+ * stored ref against the item file's directory: it searches the VCS-tracked
+ * paths for (a) a file whose FILENAME equals the ref, then (b) a text file
+ * containing the ref on a line. This matcher implements the cheap half of
+ * that semantics over the discovery index — exact index hit, or any indexed
+ * path ending in `/<ref>` (covers the pure-filename case and a
+ * subdirectory-qualified ref at its real location) — and stays deliberately
+ * a little LENIENT beyond it (the content-line half of find_ref cannot run
+ * in the browser: file bodies are not indexed). Validation through the
+ * `doorstop` CLI remains authoritative (feature spec §6).
+ */
+export function doorstopReferencePathFound(
+  knownFilePaths: ReadonlySet<string>,
+  ref: string,
+): boolean {
+  if (knownFilePaths.has(ref)) return true;
+  const suffix = `/${ref}`;
+  for (const path of knownFilePaths) {
+    if (path.endsWith(suffix)) return true;
+  }
+  return false;
+}
 
 // --- state chips and findings ---------------------------------------------------
 
@@ -747,14 +785,18 @@ function annotateItem(index: DoorstopIndex, item: ItemRecord, context: ItemState
   }
 
   // missing references against the discovery file index (plugin-local; the
-  // contract labels it best effort — `doorstop validate` stays authoritative)
+  // contract labels it best effort — `doorstop validate` stays authoritative).
+  // The stored (raw) paths are checked with the shared find_ref-parity
+  // matcher — resolving first would flag every ref of a subdirectory
+  // document missing, while Doorstop finds them by filename.
   const referencePaths: string[] = [];
-  if (item.ref !== "") referencePaths.push(item.ref);
-  if (item.references !== undefined) {
-    for (const reference of item.references) referencePaths.push(reference.path);
+  if (item.ref !== "") referencePaths.push(item.refRaw ?? item.ref);
+  const storedReferences = item.referencesRaw ?? item.references;
+  if (storedReferences !== undefined) {
+    for (const reference of storedReferences) referencePaths.push(reference.path);
   }
   for (const path of referencePaths) {
-    if (!index.knownFilePaths.has(path)) {
+    if (!doorstopReferencePathFound(index.knownFilePaths, path)) {
       pushKey("missing-reference");
       context.findings.push(
         mkFinding("error", { uid: item.uid, message: `external reference not found: ${path}` }),

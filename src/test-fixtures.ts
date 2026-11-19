@@ -100,6 +100,8 @@ export function makeItem(overrides: Partial<ItemRecord> = {}): ItemRecord {
     stateKeys: overrides.stateKeys ?? [],
     ...(overrides.header === undefined ? {} : { header: overrides.header }),
     ...(overrides.references === undefined ? {} : { references: overrides.references }),
+    ...(overrides.refRaw === undefined ? {} : { refRaw: overrides.refRaw }),
+    ...(overrides.referencesRaw === undefined ? {} : { referencesRaw: overrides.referencesRaw }),
   };
 }
 
