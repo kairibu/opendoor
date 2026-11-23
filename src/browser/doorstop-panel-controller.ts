@@ -410,7 +410,14 @@ export class DoorstopWorkspaceController implements ReactiveController {
         this.error = undefined;
         // A re-load may drop the selected item/document (file removed/edited);
         // clear the dangling selections the same way git clears vanished files.
-        this.selectedUid = selectionIn(result, this.stateFilter, this.selectedUid);
+        // A dropped selection also clears its `uid` deep-link key: a stale key
+        // would re-apply the vanished item on every later render and the
+        // reconcile-drop would notify each time (render loop).
+        const keptUid = selectionIn(result, this.stateFilter, this.selectedUid);
+        if (keptUid !== this.selectedUid) {
+          this.selectedUid = keptUid;
+          this.setNavigation(DOORSTOP_NAV_UID, undefined, { replace: true });
+        }
         this.selectedDocumentPrefix = documentSelectionIn(result, this.selectedDocumentPrefix);
       })
       .catch((error: unknown) => {
@@ -451,8 +458,17 @@ export class DoorstopWorkspaceController implements ReactiveController {
 
   setStateFilter(filter: ItemStateKey | undefined): void {
     this.stateFilter = filter;
-    // A filtered-out selection would leave a dangling detail pane; drop it.
-    if (this.result !== undefined) this.selectedUid = selectionIn(this.result, filter, this.selectedUid);
+    // A filtered-out selection would leave a dangling detail pane; drop it —
+    // and clear its deep-link key, or the stale `uid` key in the URL
+    // re-applies the hidden selection on EVERY later render (apply →
+    // reconcile-drop → notify → render → apply …: the panel render-loops).
+    if (this.result !== undefined) {
+      const keptUid = selectionIn(this.result, filter, this.selectedUid);
+      if (keptUid !== this.selectedUid) {
+        this.selectedUid = keptUid;
+        this.setNavigation(DOORSTOP_NAV_UID, undefined, { replace: true });
+      }
+    }
     this.setNavigation(DOORSTOP_NAV_FILTER, filter);
     this.requestUpdate();
   }
@@ -522,36 +538,33 @@ export class DoorstopWorkspaceController implements ReactiveController {
         : undefined;
 
     const uid = fileItem !== undefined ? fileItem.uid : query[DOORSTOP_NAV_UID];
-    if (this.selectedUid !== uid) {
-      this.selectedUid = uid;
-      changed = true;
-    }
-
     const documentPrefix = fileItem !== undefined ? fileItem.documentPrefix : query[DOORSTOP_NAV_DOC];
-    if (this.selectedDocumentPrefix !== documentPrefix) {
-      this.selectedDocumentPrefix = documentPrefix;
+    const search = query[DOORSTOP_NAV_SEARCH] ?? "";
+
+    // A loaded result reconciles dangling deep-link selections exactly like
+    // a landed load: vanished/filtered-out uid and vanished doc drop. The
+    // comparison uses the RECONCILED FINAL values, not the transient applied
+    // ones: a query whose `uid` its own `filter` hides (a stale key, e.g.
+    // back/forward into the pre-filter entry) must end where it started and
+    // notify NOBODY — counting the set-then-drop round trip as a change made
+    // every render request another render (render loop).
+    let nextUid = uid;
+    let nextDocumentPrefix = documentPrefix;
+    if (this.result !== undefined) {
+      nextUid = selectionIn(this.result, this.stateFilter, nextUid);
+      nextDocumentPrefix = documentSelectionIn(this.result, nextDocumentPrefix);
+    }
+    if (this.selectedUid !== nextUid) {
+      this.selectedUid = nextUid;
       changed = true;
     }
-
-    const search = query[DOORSTOP_NAV_SEARCH] ?? "";
+    if (this.selectedDocumentPrefix !== nextDocumentPrefix) {
+      this.selectedDocumentPrefix = nextDocumentPrefix;
+      changed = true;
+    }
     if (this.search !== search) {
       this.search = search;
       changed = true;
-    }
-
-    // A loaded result reconciles dangling deep-link selections exactly like
-    // a landed load: vanished/filtered-out uid and vanished doc drop.
-    if (this.result !== undefined) {
-      const keptUid = selectionIn(this.result, this.stateFilter, this.selectedUid);
-      if (keptUid !== this.selectedUid) {
-        this.selectedUid = keptUid;
-        changed = true;
-      }
-      const keptDocument = documentSelectionIn(this.result, this.selectedDocumentPrefix);
-      if (keptDocument !== this.selectedDocumentPrefix) {
-        this.selectedDocumentPrefix = keptDocument;
-        changed = true;
-      }
     }
 
     if (changed) this.requestUpdate();

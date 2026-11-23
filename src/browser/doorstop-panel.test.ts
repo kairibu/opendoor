@@ -439,6 +439,45 @@ describe("DoorstopWorkspaceController (fake host, no DOM)", () => {
     expect(controller.selectedUid).toBeUndefined();
   });
 
+  it("settles when the URL keeps a uid the filter hides (open detail + filter crash)", async () => {
+    // Reproduction of the reported crash: open an item (the `uid` deep-link
+    // key is written), then pick a filter that hides it. The setter drops the
+    // selection, but the query the NEXT render reads still carried the uid —
+    // every render re-applied it (set → changed), the reconcile dropped it
+    // again (changed), and the panel render-looped itself to death.
+    const navigation = navigationHarness();
+    const { context, requestRender } = panelContext({ fake: createFakeFiles(), navigation });
+    const { host } = fakeHost();
+    const controller = new DoorstopWorkspaceController(
+      host,
+      context,
+      () => Promise.resolve(makeResult([makeItem({ uid: "REQ0001", documentPrefix: "REQ" })])),
+    );
+    controller.hostConnected();
+    await settle();
+    requestRender.mockClear();
+
+    controller.selectUid("REQ0001");
+    controller.setStateFilter("reviewed"); // hides REQ0001 → selection dropped
+    expect(controller.stateFilter).toBe("reviewed");
+    expect(controller.selectedUid).toBeUndefined();
+    // The dropped selection clears its deep-link key, so the query the next
+    // render reads cannot re-select the hidden item.
+    expect(navigation.backingQuery["uid"]).toBeUndefined();
+    expect(navigation.backingQuery["filter"]).toBe("reviewed");
+
+    // A stale URL that KEEPS the hidden uid (back/forward into the old
+    // entry) applies stably: the reconciled FINAL state equals the state the
+    // controller already has, so the apply notifies nobody — re-rendering
+    // this query is a no-op, not a loop.
+    requestRender.mockClear();
+    controller.applyNavigationQuery({ uid: "REQ0001", filter: "reviewed" });
+    expect(controller.selectedUid).toBeUndefined();
+    expect(requestRender).not.toHaveBeenCalled();
+    controller.applyNavigationQuery({ uid: "REQ0001", filter: "reviewed" });
+    expect(requestRender).not.toHaveBeenCalled();
+  });
+
   it("keeps one controller per workspace in the LRU and evicts the oldest", async () => {
     const registry = new DoorstopWorkspaceRegistry();
     const contexts: WorkspacePanelContextV5[] = [];
