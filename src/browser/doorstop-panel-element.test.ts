@@ -373,16 +373,15 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / item ac
       expect(actionRow?.querySelector(selector)).not.toBeNull();
     }
 
-    // It sits IN the uid/level/header row, right-bound: the palette is a
-    // child of the detail head, and the head still precedes the item body.
+    // It sits UNDER the uid/level/header row and ABOVE the item body.
     const detail = detailPane?.querySelector(".doorstop-detail");
     if (detail === null || detail === undefined) throw new Error("detail");
     const children = [...detail.children];
     const head = detail.querySelector(".doorstop-detail-head");
     const textTitle = [...detail.querySelectorAll(".doorstop-section-title")][0];
     if (head === null || textTitle === undefined) throw new Error("detail children");
-    expect(head.contains(actionRow as Node)).toBe(true);
-    expect(children.indexOf(head)).toBeLessThan(children.indexOf(textTitle));
+    expect(children.indexOf(head)).toBeLessThan(children.indexOf(actionRow as Element));
+    expect(children.indexOf(actionRow as Element)).toBeLessThan(children.indexOf(textTitle));
 
     // There is no panel-level copy: the row is inside the viewer only, and the
     // legacy `.doorstop-actions` / per-item edit/unlink buttons never return.

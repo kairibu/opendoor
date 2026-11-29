@@ -9,12 +9,9 @@
  * dependency stays one-way: coordinator -> sections).
  *
  * Plan-view-tabs D5 merged the former panel-level item-action palette into
- * this module: both surfaces are `selectedUid`-driven, so the actions render
- * with the detail head instead of in a separate bottom row. Plan
- * plan-panel-chrome-alignment's follow-up moved the palette INTO the head row
- * itself: uid/level/heading on the left, the palette right-bound at the row's
- * right edge. The moved code lives in the SAME module as its call site — no
- * section↔section runtime import.
+ * this module: both surfaces are `selectedUid`-driven, so the actions render in
+ * the detail head instead of in a separate bottom row. The moved code lives in
+ * the SAME module as its new call site — no section↔section runtime import.
  */
 
 import { html, nothing, type TemplateResult } from "lit";
@@ -63,8 +60,8 @@ export function renderDetail(host: DoorstopPanelSectionsApi, result: DoorstopWor
         <code class="doorstop-detail-uid">${item.uid}</code>
         <span class="doorstop-level">level ${item.level}</span>
         ${item.header === undefined ? nothing : html`<h3>${item.header}</h3>`}
-        ${renderItemActionRow(host, item, result.index)}
       </div>
+      ${renderItemActionRow(host, item, result.index)}
       ${renderFlags(host, item)}
       <div class="doorstop-state-chip-row">
         ${item.stateKeys.map((key) => host.renderStateChip(key))}
