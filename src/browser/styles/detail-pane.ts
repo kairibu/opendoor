@@ -27,16 +27,23 @@ export const detailPaneStyles = css`
         }
 
         /* --- item action row (plan-view-tabs D5: the merged palette) ---
-           Under the detail head, above the item body: the host's shared
-           toolbar (plan plan-panel-chrome-alignment §3). ".ui-toolbar" supplies
-           the flex row, the 32px control sizing and the closing bottom rule,
-           so there is NO local rule for the palette itself — a local
-           display/gap/border would fight the host's control box, and an
-           overflow rule here would clip the Ask-agent dropdown that hangs out
-           of the row. The four primary actions are a ".ui-toolbar-group" of
+           IN the detail-head row, right-bound (follow-up to plan
+           plan-panel-chrome-alignment §3): uid/level/heading sit left, the
+           palette hugs the row's right edge — same right-bind idiom as the
+           toolbar tab strip. The host's shared toolbar (".ui-toolbar") still
+           supplies the flex row and the 32px control sizing; its closing
+           bottom rule is zeroed here, because a rule mid-head would underline
+           only the palette segment. The head's baseline alignment flows
+           through: the palette's first button text shares the uid/heading
+           baseline. The four primary actions are a ".ui-toolbar-group" of
            "ui-button" controls; the Link input and the Ask-agent menu stay
            outside the group and keep this plugin's own control styling, with
-           their own spacing because the shared group is gapless. */
+           their own spacing because the shared group is gapless. On narrow
+           widths the head wraps and the palette takes its own full row. */
+        .doorstop-detail-head .doorstop-action-palette {
+          margin-inline-start: auto;
+          border-bottom: 0;
+        }
 
         .doorstop-op {
           display: inline-flex;
