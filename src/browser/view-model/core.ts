@@ -30,9 +30,24 @@ export function shortFingerprint(fingerprint: string | null): string {
   return fingerprint === null ? "none" : `${fingerprint.slice(0, 8)}…`;
 }
 
-/** Element-local sub-view (spec §7.2) — the controller has no view concept,
- *  so the toggle is intentionally not mirrored by the host render. */
-export type DoorstopPanelView = "items" | "findings";
+/** The panel's active view area (spec §7.2, plan-view-tabs D1): the four
+ *  tab-addressable areas of the panel. Controller state since plan-view-tabs
+ *  (D1) — `DoorstopWorkspaceController.view`, mirrored onto the body element
+ *  by the host render like `stateFilter`/`search`, and deep-linkable through
+ *  the `view` navigation key. */
+export type DoorstopPanelView = "items" | "findings" | "git" | "run";
+
+/** Every legal view value, in tab order (the renderViewToggle order). */
+export const DOORSTOP_PANEL_VIEWS: readonly DoorstopPanelView[] = ["items", "findings", "git", "run"];
+
+/** Parse one deep-link `view` value (plan-view-tabs D1): a legal value passes
+ *  through, and ANYTHING else — junk, empty, absent — falls back to `"items"`,
+ *  the same forward/back tolerance every other navigation key applies to its
+ *  own default. Exported so the exact fallback is testable without a
+ *  controller. */
+export function doorstopPanelViewFrom(value: string | undefined): DoorstopPanelView {
+  return DOORSTOP_PANEL_VIEWS.includes(value as DoorstopPanelView) ? (value as DoorstopPanelView) : "items";
+}
 
 /** Exported so the exact fallback is testable independent of the toolbar. */
 export function doorstopPublishTarget(result: DoorstopWorkspaceResult | undefined): string {

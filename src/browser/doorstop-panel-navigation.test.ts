@@ -13,6 +13,7 @@ import {
   DOORSTOP_NAV_FILTER,
   DOORSTOP_NAV_SEARCH,
   DOORSTOP_NAV_UID,
+  DOORSTOP_NAV_VIEW,
   readPanelNavigationQuery,
 } from "./doorstop-panel-navigation.js";
 import { navigationHarness } from "../test-fixtures.js";
@@ -25,6 +26,8 @@ describe("deep-link key constants", () => {
     expect(DOORSTOP_NAV_SEARCH).toBe("search");
     // C3: the chat file-link key (host-written, see DOORSTOP_NAV_FILE).
     expect(DOORSTOP_NAV_FILE).toBe("file");
+    // plan-view-tabs D1: the view-area key (controller-written).
+    expect(DOORSTOP_NAV_VIEW).toBe("view");
   });
 });
 

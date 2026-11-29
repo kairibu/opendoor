@@ -253,6 +253,8 @@ describe("panel render wiring", () => {
     controller.selectDocument("REQ");
     controller.setStateFilter(undefined);
     controller.setSearch("allocated");
+    // plan-view-tabs D1: the view area is controller state now.
+    controller.setView("git");
     // The run-state fields (Phase D): a run in flight and a committed view.
     controller.beginRun("Doorstop: validate");
     controller.commitRun({
@@ -284,6 +286,8 @@ describe("panel render wiring", () => {
       "selectedDocumentPrefix",
       "stateFilter",
       "search",
+      // plan-view-tabs D1: the view area mirrors like every render input.
+      "view",
       "lastRun",
       "runInProgress",
       // Phase D step 15: the baseline-cache state the render wiring mirrors.
@@ -310,20 +314,23 @@ describe("panel render wiring", () => {
     expect(updated.values[9]).toBe(controller.stateFilter);
     expect(updated.values[10]).toBe(controller.search);
     expect(updated.values[10]).toBe("allocated");
+    // plan-view-tabs D1: the view mirror.
+    expect(updated.values[11]).toBe(controller.view);
+    expect(updated.values[11]).toBe("git");
     // The Phase D additions mirror by identity too.
-    expect(updated.values[11]).toBe(controller.lastRun);
-    expect(updated.values[12]).toBe(controller.runInProgress);
-    expect(updated.values[12]).toBe("Doorstop: validate");
+    expect(updated.values[12]).toBe(controller.lastRun);
+    expect(updated.values[13]).toBe(controller.runInProgress);
+    expect(updated.values[13]).toBe("Doorstop: validate");
     // The baseline cache state mirrors as counters/flag (plain values).
-    expect(updated.values[13]).toBe(controller.baselineVersion);
-    expect(updated.values[13]).toBe(0);
-    expect(updated.values[14]).toBe(controller.baselineInFlight);
-    expect(updated.values[14]).toBeUndefined();
-    // The Phase D step 16 git-status strip state mirrors by identity / flag.
-    expect(updated.values[15]).toBe(controller.gitStatusView);
+    expect(updated.values[14]).toBe(controller.baselineVersion);
+    expect(updated.values[14]).toBe(0);
+    expect(updated.values[15]).toBe(controller.baselineInFlight);
     expect(updated.values[15]).toBeUndefined();
-    expect(updated.values[16]).toBe(controller.gitStatusInFlight);
-    expect(updated.values[16]).toBe(false);
+    // The Phase D step 16 git-status strip state mirrors by identity / flag.
+    expect(updated.values[16]).toBe(controller.gitStatusView);
+    expect(updated.values[16]).toBeUndefined();
+    expect(updated.values[17]).toBe(controller.gitStatusInFlight);
+    expect(updated.values[17]).toBe(false);
   });
 
   // V5 plugwire guard: the panel never consults the host's read-only catalog
@@ -363,17 +370,19 @@ describe("panel deep-link render wiring", () => {
     if (panel === undefined) throw new Error("Expected opendoor panel contribution");
 
     // A deep-linked URL (bookmark / pasted review link / back button).
-    const navigation = navigationHarness({ uid: "REQ0001", filter: "unreviewed", search: "shall" });
+    const navigation = navigationHarness({ uid: "REQ0001", filter: "unreviewed", search: "shall", view: "git" });
     const { context, requestRender } = panelContext({ fake: docFiles(), navigation });
 
     // First render: the query applies BEFORE the property mirror, so the
-    // same render already binds the linked selection.
+    // same render already binds the linked selection — and (plan-view-tabs
+    // D1) the linked view area.
     const rendered = panel.render(context);
     const controller = rendered.values[0] as DoorstopWorkspaceController | undefined;
     if (controller === undefined) throw new Error("Expected the render to bind the controller");
     expect(controller.selectedUid).toBe("REQ0001");
     expect(controller.stateFilter).toBe("unreviewed");
     expect(controller.search).toBe("shall");
+    expect(controller.view).toBe("git");
 
     // The load lands and the deep-linked item exists → the selection stays.
     controller.hostConnected();
@@ -417,6 +426,12 @@ describe("panel deep-link render wiring", () => {
     delete navigation.backingQuery["filter"];
     panel.render(context);
     expect(controller.stateFilter).toBeUndefined();
+
+    // Back/forward restores the VIEW too (plan-view-tabs D1): an older URL
+    // without the view key re-renders the panel back on the items view.
+    delete navigation.backingQuery["view"];
+    panel.render(context);
+    expect(controller.view).toBe("items");
   });
 
   it("renders and applies nothing without a navigation (older hosts)", async () => {

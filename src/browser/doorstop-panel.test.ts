@@ -233,7 +233,15 @@ describe("DoorstopWorkspaceController (fake host, no DOM)", () => {
     expect(controller.stateFilter).toBe("unreviewed");
     controller.setSearch("allocated");
     expect(controller.search).toBe("allocated");
-    expect(requestRender).toHaveBeenCalledTimes(4);
+    // plan-view-tabs D1: the view-area setter writes its field + key (push —
+    // a tab switch is a deliberate discrete action).
+    controller.setView("git");
+    expect(controller.view).toBe("git");
+    expect(requestRender).toHaveBeenCalledTimes(5);
+
+    // An idempotent same-view call notifies nobody and writes no key.
+    controller.setView("git");
+    expect(requestRender).toHaveBeenCalledTimes(5);
 
     // Plan Phase C step C2 — every deliberate selection change also writes
     // its deep-link key (search with REPLACE — one keystroke must not spam
@@ -248,6 +256,7 @@ describe("DoorstopWorkspaceController (fake host, no DOM)", () => {
       { key: "file", value: undefined, replace: true },
       { key: "filter", value: "unreviewed", replace: undefined },
       { key: "search", value: "allocated", replace: true },
+      { key: "view", value: "git", replace: undefined },
     ]);
     controller.setStateFilter(undefined);
     controller.setSearch("");
@@ -258,6 +267,7 @@ describe("DoorstopWorkspaceController (fake host, no DOM)", () => {
       { key: "file", value: undefined, replace: true },
       { key: "filter", value: "unreviewed", replace: undefined },
       { key: "search", value: "allocated", replace: true },
+      { key: "view", value: "git", replace: undefined },
       { key: "filter", value: undefined, replace: undefined },
       { key: "search", value: undefined, replace: true },
     ]);
@@ -325,6 +335,20 @@ describe("DoorstopWorkspaceController (fake host, no DOM)", () => {
     expect(controller.selectedDocumentPrefix).toBeUndefined();
     expect(controller.stateFilter).toBeUndefined();
     expect(controller.search).toBe("");
+
+    // plan-view-tabs D1: the view key applies like every other key — a
+    // back/forward URL restores the view, junk parses to items, and an
+    // absent key means the default view (the query is the complete state).
+    controller.applyNavigationQuery({ view: "findings" });
+    expect(controller.view).toBe("findings");
+    controller.applyNavigationQuery({ view: "bogus" });
+    expect(controller.view).toBe("items");
+    controller.applyNavigationQuery({ view: "run" });
+    expect(controller.view).toBe("run");
+    controller.applyNavigationQuery({});
+    expect(controller.view).toBe("items");
+    // READ-ONLY holds for the view too: applying wrote no key back.
+    expect(navigation.setCalls).toEqual([]);
   });
 
   it("applies the chat file-link key: resolves to the item's uid and document (plan C3)", async () => {

@@ -183,4 +183,45 @@ export const projectActionsStyles = css`
           background: var(--pi-selection-bg);
           color: var(--pi-accent);
         }
+
+        /* --- informed tab badges/dots (plan-view-tabs D2) --- */
+        .doorstop-view-tab-badge {
+          min-width: 16px;
+          padding: 0 5px;
+          border-radius: 999px;
+          background: var(--pi-selection-bg);
+          color: var(--pi-muted);
+          font-size: 11px;
+          line-height: 16px;
+          text-align: center;
+        }
+
+        .doorstop-view-tab-badge-danger {
+          background: var(--pi-danger);
+          color: var(--pi-bg);
+        }
+
+        .doorstop-view-tab-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          flex: 0 0 auto;
+        }
+
+        .doorstop-view-tab-dot-muted {
+          background: var(--pi-border);
+        }
+
+        .doorstop-view-tab-dot-ok {
+          background: var(--pi-success);
+        }
+
+        .doorstop-view-tab-dot-failed,
+        .doorstop-view-tab-dot-error {
+          background: var(--pi-danger);
+        }
+
+        .doorstop-view-tab-dot-killed {
+          background: var(--pi-warning);
+        }
 `;

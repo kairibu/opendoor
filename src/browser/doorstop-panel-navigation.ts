@@ -6,12 +6,13 @@
 // panel's runtime id, so these plain key names cannot collide with another
 // panel's keys).
 //
-// The four URL keys and their controller fields:
+// The five URL keys and their controller fields:
 //
 //   uid    → selectedUid            (item detail pane)
 //   doc    → selectedDocumentPrefix (document detail pane)
 //   filter → stateFilter           (item-list state chip filter)
 //   search → search                 (item-list search box)
+//   view   → view                   (panel view area, plan-view-tabs D1)
 //
 // Writes: the CONTROLLER's selection setters own every write (`selectUid`,
 // `selectDocument`, `setStateFilter`, `setSearch` → `navigation.set`), so a
@@ -31,7 +32,7 @@
 // `string | readonly string[]`): each key maps to its FIRST string value,
 // arrays beyond the first entry and non-string values are dropped, and an
 // empty string is treated as absent (a `?uid=` key carries no selection).
-// Unknown keys are simply not read — the panel owns exactly the four keys
+// Unknown keys are simply not read — the panel owns exactly the five keys
 // above; the `file` key (Phase C step C3) is handled by the controller's
 // applyNavigationQuery alongside these.
 // ---------------------------------------------------------------------------
@@ -58,6 +59,13 @@ export const DOORSTOP_NAV_FILTER = "filter";
 
 /** Deep-link key: the item-list search string (`search`). */
 export const DOORSTOP_NAV_SEARCH = "search";
+
+/** Deep-link key (plan-view-tabs D1): the panel's active view area
+ *  (`view`, one of `"items" | "findings" | "git" | "run"`). Written by the
+ *  controller's `setView` only (push semantics — a tab switch is a deliberate
+ *  discrete action, like `selectUid`); unknown/empty values parse back to
+ *  `"items"` in `applyNavigationQuery`. */
+export const DOORSTOP_NAV_VIEW = "view";
 
 /** Normalized single-string view of one host panel-navigation query: each
  *  present key maps to a non-empty first string value. */

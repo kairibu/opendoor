@@ -233,6 +233,7 @@ function renderDoorstopPanel(
       .selectedDocumentPrefix=${controller.selectedDocumentPrefix}
       .stateFilter=${controller.stateFilter}
       .search=${controller.search}
+      .view=${controller.view}
       .lastRun=${controller.lastRun}
       .runInProgress=${controller.runInProgress}
       .baselineVersion=${controller.baselineVersion}

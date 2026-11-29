@@ -6,6 +6,7 @@
  * the section modules and the tests (`isValidTargetUid` included).
  */
 export * from "./view-model/core.js";
+export * from "./view-model/view-tabs.js";
 export * from "./view-model/item-list.js";
 export * from "./view-model/palette.js";
 export * from "./view-model/status-bar.js";

@@ -3,7 +3,8 @@
 // OpenseWorkspaceController exactly): one `DoorstopWorkspaceController`
 // instance holds the complete UI state of one workspace's Requirements panel
 // — load result, loading/stale/error flags, document/state-filter selection,
-// the search string, the last doorstop run's view record
+// the search string, the active view area (plan-view-tabs D1, deep-linked
+// through the `view` key), the last doorstop run's view record
 // (`lastRun`/`runInProgress`, plan Phase D step 8), and the project-scoped
 // git state (the git-status strip view + stage/commit run dispatch,
 // plan-add-git-actions.md Phase C) — and pushes every connected state
@@ -60,8 +61,10 @@ import {
   DOORSTOP_NAV_FILTER,
   DOORSTOP_NAV_SEARCH,
   DOORSTOP_NAV_UID,
+  DOORSTOP_NAV_VIEW,
   type PanelNavigationQuery,
 } from "./doorstop-panel-navigation.js";
+import { doorstopPanelViewFrom, type DoorstopPanelView } from "./view-model/core.js";
 import type { DoorstopWorkspaceResult } from "./doorstop-panel.js";
 
 /**
@@ -277,6 +280,12 @@ export class DoorstopWorkspaceController implements ReactiveController {
   /** Search filter string; "" = no search filter. */
   search = "";
 
+  /** The panel's active view area (plan-view-tabs D1): controller state,
+   *  default `"items"`, deep-linked through the `view` navigation key. The
+   *  host render mirrors it onto the body element like every other field
+   *  below — the element's own `view` property is that mirror. */
+  view: DoorstopPanelView = "items";
+
   /** The most recent doorstop run's view record (plan Phase D step 8),
    *  rendered in the "Last run" section. Deliberately INDEPENDENT of the
    *  rescan: `invalidate()`/`load()` never touch it, and it is cleared only
@@ -481,6 +490,17 @@ export class DoorstopWorkspaceController implements ReactiveController {
     this.requestUpdate();
   }
 
+  /** Switch the panel's active view area (plan-view-tabs D1). PUSH semantics
+   *  like `selectUid` — a tab switch is a deliberate discrete action, so one
+   *  history entry per switch (back/forward then restores views). An
+   *  idempotent same-view call notifies nobody and writes no key. */
+  setView(view: DoorstopPanelView): void {
+    if (this.view === view) return;
+    this.view = view;
+    this.setNavigation(DOORSTOP_NAV_VIEW, view);
+    this.requestUpdate();
+  }
+
   /** Apply the panel's deep-link query (URL → state). Plan Phase C step C2:
    *  `renderDoorstopPanel` calls this on EVERY render, idempotently — values
    *  are compared first, so re-applying the same query is a no-op, and the
@@ -499,6 +519,17 @@ export class DoorstopWorkspaceController implements ReactiveController {
    *  `file` key (chat file link) resolves only against a loaded result. */
   applyNavigationQuery(query: PanelNavigationQuery): void {
     let changed = false;
+
+    // The view key (plan-view-tabs D1): absent → "items" (the query is the
+    // complete panel state, like every other key), and junk/empty values
+    // parse to "items" too — the same forward/back tolerance the module's
+    // header documents. Unlike `filter` there is no "current value stands"
+    // case: every unparsable view is the DEFAULT view.
+    const view = doorstopPanelViewFrom(query[DOORSTOP_NAV_VIEW]);
+    if (this.view !== view) {
+      this.view = view;
+      changed = true;
+    }
 
     // The filter key: an ABSENT key means no filter (the query is the
     // complete panel state, like uid/doc/search); a PRESENT but unknown

@@ -42,13 +42,16 @@ export interface DoorstopPanelSectionsApi {
   selectedDocumentPrefix: string | undefined;
   stateFilter: ItemStateKey | undefined;
   search: string;
+  /** Mirrored from the controller (plan-view-tabs D1): the active view area.
+   *  The host render owns this value; sections switch views through
+   *  `controller.setView`, never by writing the mirror. */
+  view: DoorstopPanelView;
   lastRun: DoorstopLastRunView | undefined;
   runInProgress: string | undefined;
   gitStatusView: DoorstopGitStatusView | undefined;
   gitStatusInFlight: boolean;
 
   // --- element-local state ----------------------------------------------------
-  view: DoorstopPanelView;
   statusExpanded: boolean;
   askMenuOpen: boolean;
   targetError: string | undefined;
@@ -71,6 +74,12 @@ export interface DoorstopPanelSectionsApi {
   readyGitFiles(): Map<string, DoorstopGitStatusFile> | undefined;
   stageItem(item: ItemRecord): void;
   unstageItem(item: ItemRecord): void;
+  /** section-API (plan-view-tabs D3): stage/unstage one PATH — the Git view's
+   *  per-file row dispatch. The `doorstop.git-status` files are pre-filtered
+   *  server-side to Doorstop-managed paths, so the Git view's file list is
+   *  addressable by path alone; the guards mirror {@link stageItem}. */
+  stagePath(path: string): void;
+  unstagePath(path: string): void;
   insertPrompt(text: string): void;
   runDoorstop(
     op: DoorstopRunRequest["op"],

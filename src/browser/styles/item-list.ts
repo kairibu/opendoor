@@ -348,6 +348,22 @@ export const findingsStyles = css`
           cursor: pointer;
         }
 
+        /* The path-only artefact link (plan-view-tabs D2): a finding whose
+           UID does not resolve but whose path is in the ready git status —
+           same affordance as the uid link. */
+        .doorstop-finding-path-link {
+          border: 0;
+          border-radius: 5px;
+          background: transparent;
+          color: inherit;
+          padding: 0;
+        }
+
+        .doorstop-finding-path-link:hover {
+          text-decoration: underline;
+          cursor: pointer;
+        }
+
         .doorstop-finding-message {
           min-width: 0;
           overflow-wrap: anywhere;

@@ -18,6 +18,8 @@ import type { DoorstopGitStatusFile } from "../../doorstop-backend-contract.js";
 import type { DoorstopWorkspaceResult } from "../doorstop-panel.js";
 import { ALL_DOCUMENTS_LABEL, documentStateDots, dotTitle, doorstopShowAdditionalAttribute, EMPTY_WORKSPACE_MESSAGE, filteredItems, FINDINGS_EMPTY_HINT, FINDINGS_EMPTY_MESSAGE, FINDINGS_PLUGIN_LOCAL_NOTE, findingsCountText, findingsViewCounts, findingsViewRows, GIT_CHIP_LABELS, gitChipKind, itemExcerpt, itemGitState, itemStageable, itemTextRow, itemUnstageable, shownAttributeRows, STATE_CHIP_LABELS, stateChipKind, type FindingsViewRow } from "../doorstop-panel-view-model.js";
 import { renderDetail } from "./detail-pane.js";
+import { renderGitView } from "./git-view.js";
+import { renderRunView } from "./run-view.js";
 
 /** The implicit default state key; only surface "non-normative" in list rows. */
 const DEFAULT_STATE_KEY: ItemStateKey = "normative";
@@ -80,6 +82,13 @@ export function renderDocumentChip(
 }
 
 export function renderViewer(host: DoorstopPanelSectionsApi): TemplateResult {
+  // The Git and Run views are RESULT-INDEPENDENT (plan-view-tabs Phase A
+  // step 7): the Git view renders from `gitStatusView` alone and the Run
+  // view from `lastRun`, so both work before the first load lands — the
+  // same readiness as the items view's empty states. The findings view reads
+  // the index, so it stays behind the result gate.
+  if (host.view === "git") return renderGitView(host);
+  if (host.view === "run") return renderRunView(host);
   const result = host.result;
   if (result === undefined) {
     return html`<p class="doorstop-muted doorstop-standalone">${host.loading ? "Loading workspace…" : "Run Refresh to scan for Doorstop documents."}</p>`;
@@ -286,6 +295,14 @@ export function renderFindingRow(host: DoorstopPanelSectionsApi, row: FindingsVi
     row.severity === "error" ? "doorstop-error" : row.severity === "warning" ? "doorstop-warning" : "doorstop-info";
   const uid = row.uid;
   const navigable = uid !== undefined && index.byUid.has(uid);
+  // The path-only artefact link (plan-view-tabs D2, resolved open question 1):
+  // a finding whose UID does not resolve but whose path appears in the READY,
+  // UNTRUNCATED git status links to the Git view — its per-file list will
+  // show the path. A finding with neither a resolvable UID nor a ready-status
+  // path stays plain text (today's behavior), and a navigable UID row keeps
+  // its uid link unchanged.
+  const pathNavigable =
+    !navigable && row.path !== undefined && host.readyGitFiles()?.has(row.path) === true;
   return html`
     <div class=${`doorstop-finding-row ${kind}`} role="listitem">
       <span class="doorstop-severity">${row.severity}</span>
@@ -294,10 +311,22 @@ export function renderFindingRow(host: DoorstopPanelSectionsApi, row: FindingsVi
         : navigable
           ? html`<button type="button" class="doorstop-finding-uid" data-uid=${uid} title=${`Show ${uid} in the item list`} @click=${() => { selectFindingTarget(host, uid); }}><code>${uid}</code></button>`
           : html`<code class="doorstop-finding-uid">${uid}</code>`}
-      ${row.path === undefined ? nothing : html`<code class="doorstop-finding-path">${row.path}</code>`}
+      ${row.path === undefined
+        ? nothing
+        : pathNavigable
+          ? html`<button type="button" class="doorstop-finding-path-link" data-path=${row.path} title=${`Open ${row.path} in the Git view`} @click=${() => { selectFindingGitTarget(host); }}><code class="doorstop-finding-path">${row.path}</code></button>`
+          : html`<code class="doorstop-finding-path">${row.path}</code>`}
       <span class="doorstop-finding-message">${row.message}</span>
     </div>
   `;
+}
+
+/** The path-only artefact link's navigation (plan-view-tabs D2): switch to
+ *  the Git view — the per-file list shows the finding's path. Reuses
+ *  {@link selectFindingTarget}'s idiom (controller-mediated deliberate
+ *  navigation, no element-local view writes). */
+export function selectFindingGitTarget(host: DoorstopPanelSectionsApi): void {
+  host.controller?.setView("git");
 }
 
 export function selectFindingTarget(host: DoorstopPanelSectionsApi, uid: string): void {
@@ -307,7 +336,10 @@ export function selectFindingTarget(host: DoorstopPanelSectionsApi, uid: string)
   controller.setStateFilter(undefined);
   controller.setSearch("");
   controller.selectUid(uid);
-  host.view = "items";
+  // plan-view-tabs D1: the view is controller state now — the deliberate
+  // switch goes through setView (nav write + requestRender), not the
+  // element-local @state of the pre-D1 toggle.
+  controller.setView("items");
 }
 
 export function onStateFilterChange(host: DoorstopPanelSectionsApi, event: Event): void {

@@ -316,15 +316,18 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / palette
   it("shows a muted palette placeholder with no selection; hides the palette in findings and with no documents", async () => {
     // A tree with nothing selected: the palette is present at constant height
     // with the placeholder row only.
-    const { body } = await mountBody(() => Promise.resolve(makeTreeResult()));
+    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
     const placeholder = root.querySelector(".doorstop-action-palette .doorstop-palette-placeholder");
     expect(placeholder?.textContent).toBe("Select an item…");
     expect(root.querySelectorAll(".doorstop-action-palette button")).toHaveLength(0);
 
-    // The findings view has no palette at all.
+    // The findings view has no palette at all (plan-view-tabs D1: the view is
+    // controller state — re-bind mirrors it onto the body like the host
+    // render would).
     root.querySelector<HTMLElement>(".doorstop-view-findings")?.click();
+    bindBody(body, controller, context);
     await flushMicro(body);
     expect(root.querySelector(".doorstop-action-palette")).toBeNull();
 

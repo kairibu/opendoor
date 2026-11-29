@@ -55,6 +55,8 @@ export interface DoorstopPanelBodyElement extends LitElement {
   selectedDocumentPrefix: string | undefined;
   stateFilter: ItemStateKey | undefined;
   search: string;
+  /** Mirrored from the controller (plan-view-tabs D1): the active view area. */
+  view: DoorstopPanelView;
   /** Mirrored from the controller. */
   lastRun: DoorstopLastRunView | undefined;
   /** Mirrored from the controller. */
@@ -117,6 +119,13 @@ function defineDoorstopPanelBodyElement(): void {
       @property({ attribute: false })
       search = "";
 
+      /** Mirrored from the controller (plan-view-tabs D1): the active view
+       *  area. The host render (renderDoorstopPanel) owns this value — a tab
+       *  switch goes through `controller.setView`, which pushes requestRender
+       *  and the next render re-mirrors it here (the `stateFilter` pattern). */
+      @property({ attribute: false })
+      view: DoorstopPanelView = "items";
+
       @property({ attribute: false })
       lastRun: DoorstopLastRunView | undefined;
 
@@ -151,13 +160,10 @@ function defineDoorstopPanelBodyElement(): void {
       @state()
       gitCommitMessage = "";
 
-      /** section-API: sandboxed plugin hosts may not expose window.confirm. */
+      /** section-API: the sandboxed-plugin-host confirm fallback for the
+       *  publish flow (kept in the toolbar row — a transient notification). */
       @state()
       confirmSkipped = false;
-
-      /** section-API: element-local view switch — the controller has no view concept. */
-      @state()
-      view: DoorstopPanelView = "items";
 
       /** section-API: element-local output expansion — the controller has no
        *  expansion concept. */
@@ -326,6 +332,26 @@ function defineDoorstopPanelBodyElement(): void {
         const controller = this.controller;
         if (controller === undefined || controller.runInProgress !== undefined) return;
         void controller.runGitUnstage([item.path], `Git: unstage ${item.uid}`);
+      }
+
+      /** section-API: stage one PATH — the Git view's per-file row dispatch
+       *  (plan-view-tabs D3). The `doorstop.git-status` response's `files` are
+       *  pre-filtered server-side to Doorstop-managed paths, so the Git
+       *  view's rows are addressable by path alone; the guards mirror
+       *  {@link stageItem}. */
+      stagePath(path: string): void {
+        const controller = this.controller;
+        if (controller === undefined || controller.runInProgress !== undefined) return;
+        void controller.runGitStage([path], `Git: stage ${path}`);
+      }
+
+      /** section-API: unstage one PATH — the Git view's per-file row dispatch
+       *  (plan-view-tabs D3), the `doorstop.git-unstage` inverse of
+       *  {@link stagePath}; the guards mirror {@link unstageItem}. */
+      unstagePath(path: string): void {
+        const controller = this.controller;
+        if (controller === undefined || controller.runInProgress !== undefined) return;
+        void controller.runGitUnstage([path], `Git: unstage ${path}`);
       }
 
       private onDocumentClick = (event: MouseEvent): void => {

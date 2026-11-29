@@ -336,6 +336,9 @@ export function bindBody(
   body.selectedDocumentPrefix = controller.selectedDocumentPrefix;
   body.stateFilter = controller.stateFilter;
   body.search = controller.search;
+  // plan-view-tabs D1: the view area is controller state, mirrored like
+  // every other render input.
+  body.view = controller.view;
   // Phase D: the run-state fields the Last-run section and button gating read.
   body.lastRun = controller.lastRun;
   body.runInProgress = controller.runInProgress;
