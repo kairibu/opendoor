@@ -11,7 +11,8 @@ the **Changes since review** diff, and Review can opt in to a review commit
 (`commitAfterReview`).
 
 Full feature spec: [`docs/feature-doorstop-plugin.md`](docs/feature-doorstop-plugin.md)
-(§5 architecture, §6 requirements state model, §7–§8 UI/actions).
+(§7 user interface, §8 actions; the §5 architecture and §6 requirements state
+model summaries live in this README and the module headers under `src/`).
 
 ## Installation
 
@@ -40,10 +41,12 @@ and the Pi extension (`/opendoor-review`).
   (title **Requirements**, order 5 — below the Files panel's order 10 so doorstop
   item links reach its `fileOpenQuery` first, at the cost of the Requirements tab
   preceding Files in the tab order; controller registry in
-  `src/browser/doorstop-panel.ts`, sections in **Using the panel**),
-  the **actions** `view.doorstop` (mod+7) and `workspace.refresh-doorstop`
-  (mod+shift+d), the **label** `doorstop-status` (requirement-health counts,
-  feature spec §7.4), and the **session-row label** `doorstop.review` (reopens the
+  `src/browser/doorstop-panel.ts`, the four view areas in **Using the panel**),
+  the **actions** `view.doorstop` (mod+7), `workspace.refresh-doorstop`
+  (mod+shift+d) and `workspace.doorstop-validate` (palette-only, no shortcut —
+  validate without focusing the panel), the **label** `doorstop-status`
+  (requirement-health counts, feature spec §7.4), and the **session-row label**
+  `doorstop.review` (reopens the
   Requirements tab from a row carrying public `opendoor` metadata, archived rows
   included — feature spec, **Session metadata and session-list row labels**;
   labelled rows also carry small lifecycle buttons — a pin toggle on every one,
@@ -74,10 +77,11 @@ and the Pi extension (`/opendoor-review`).
   PI WEB's per-session dispatch bridge to start an independent conversation in
   the same project (the `spawn_session` rules, model/thinking inherited),
   reporting every outcome in the initiating conversation — the pathways
-  **Start review session** (item palette) and **Ask agent to set up the
+  **Start review session** (item action row) and **Ask agent to set up the
   project** (empty state) drive.
 
-Dispatch (`src/browser/doorstop-panel-element.ts`) uses
+Dispatch (`runDoorstop` on `src/browser/doorstop-panel-controller.ts`, which
+derives the terminal command from the request) uses
 `context.peer.request("doorstop.run", …)` (the review-commit flag rides along
 when enabled; **Changes since review** uses `doorstop.item-baseline`) with the
 output in the auto-expanded status bar, or falls back to `terminal.runCommand()`
@@ -151,33 +155,93 @@ wrong types fall back to defaults:
 
 ## Using the panel
 
-Five vertical sections, top to bottom: `project-actions` (project heading — root
-path, basename shown, full path on hover — the Items/Findings toggle, Refresh, Run
-validation, Publish HTML, and on paired installs the Git strip, Stage all and
-Commit), `item-list` (filters row above rows showing level, UID, excerpt,
-`showAdditionalAttribute` values and state chips), `item-details` (Markdown item
-text, links in/out, references, extended attributes, the Changes diff),
-`item-action-palette` (Review, Clear suspect links, Link, Ask agent — spanning the
-panel at chat-prompt-footer height, with the muted "Select an item…" placeholder,
-hidden in the Findings view) and `status-bar` (see below).
+Three regions, top to bottom: a slim toolbar (project heading — the project
+basename, full path on hover — the four-area tab strip, the stale chip, Refresh,
+the publish-scoped "confirmation skipped" notice and, on paired installs, the
+one-line git status chip), a viewer that swaps with the selected area, and the
+always-present **status bar**.
 
-- **Items / Findings toggle**: Findings lists plugin-computed findings and
-  diagnostics (error > warning > info), and a finding's UID navigates back to the
-  item. They are informational — **Run validation** gives the authoritative
-  `doorstop` output (paired: status bar; unpaired: terminal).
-- **Status bar** (sized like the center-panel one): after a paired action it shows
-  status (ok / failed / killed / error) and duration, and the panel re-scans
-  automatically. Captured stdout/stderr *auto-expands* whenever there is something
-  to show (output, an error, a review-commit line); a run with nothing to display
-  stays collapsed. **Dismiss** clears the run and collapses the bar; the next run
-  with output re-expands it. Killed runs keep partial output (prefer the terminal
-  for long publishes). With `commitAfterReview` on, the bar adds the `commit: …`
-  line from **Workspace settings**; a failed or skipped commit never changes the
-  run's ok/failed badge.
+### View areas
+
+The tab strip is the panel's primary area selector. The selected area is a
+deep link through the panel's `view` navigation key (absent or junk → Items), so
+reload and back/forward restore it, and each tab carries an informed badge:
+
+- **Items** (default) — the filter row (document chips with counts and aggregate
+  state dots, the state filter, the search box), the keyboard-operable item list,
+  and the detail pane below it. No badge: the workspace label `doorstop-status`
+  already owns requirement health.
+- **Findings** — the plugin-computed findings and diagnostics (error > warning >
+  info). They are informational: **Run validation** in the Run view gives the
+  authoritative `doorstop` output. A finding with a resolvable UID navigates back
+  to that item; a finding whose UID does not resolve but whose path appears in
+  the ready, untruncated git status links to the Git view, where the per-file list
+  shows it; a finding with neither stays plain text. The badge counts **errors +
+  warnings** (its title breaks them down); INFO-only findings leave it empty.
+- **Git** — the git status readout as a full view over one state table
+  (refreshing / `no git` / `error` / ready), each state with its own refresh
+  affordance (`Retry`, `Re-check`, `Refresh`), then the changed
+  Doorstop-managed file list with per-file **Stage**/**Unstage**, **Stage all**
+  and the commit input + **Commit** (see **Git actions**). The badge shows
+  `dirty + staged` once the status is ready and a muted dot until then; a clean
+  tree shows no badge. The view renders from the git status alone, so it works
+  before the first scan — but its controls need the paired backend. A truncated
+  host response keeps the honest counts and suppresses the per-file list, so
+  paths beyond the cap never render as if known.
+- **Run** — **Run validation** and **Publish HTML**, plus the last run's expanded
+  output body (the same body the status bar expands; "No run yet" before the
+  first run). The badge is a dot in the last run's status colour. These are now
+  the only control sites: the toolbar is identity + navigation.
+
+### Toolbar, status bar, keyboard
+
+- **Toolbar** — the project heading, the tab strip, a **stale** chip when Doorstop
+  ran or files changed behind the panel (click to rescan), **Refresh**, the
+  publish-scoped `confirmation skipped — publishing` notice, and the slim git chip
+  (`⎇ <branch> · <n> staged · <n> dirty · ↑<ahead> ↓<behind>`, zero parts
+  omitted; `no git` outside a repository; a `git status error` state on a failed
+  fetch). The chip is navigation-only: clicking it opens the Git view, which owns
+  the state detail, the refresh affordances and the git controls.
+- **Status bar** (bottom of every view, sized like the center-panel one): after a
+  paired action it shows status (ok / failed / killed / error) and duration, and
+  the panel re-scans automatically. Captured stdout/stderr *auto-expands* whenever
+  there is something to show (output, an error, a review-commit line); a run with
+  nothing to display stays collapsed. **Dismiss** clears the run and collapses the
+  bar; the next run with output re-expands it. Killed runs keep partial output
+  (prefer the terminal for long publishes). With `commitAfterReview` on, the bar
+  adds the `commit: …` line from **Workspace settings**; a failed or skipped
+  commit never changes the run's ok/failed badge.
+- **Keyboard** (item list, `listbox` pattern): the list is ONE tab stop with a
+  roving tabindex. ↑/↓/Home/End move the selection and the focus together
+  (browsing writes one history entry, not one per press), Enter/Space keep the
+  row's native button behavior, and `s` / `u` stage / unstage the focused row
+  (both no-ops mid-run). The rows' `+`/`−` git affordances and the insert-arrow
+  are pointer shortcuts only; the detail pane's action row, the Git view and
+  `s`/`u` are the keyboard-complete equivalents.
+
+### Item list, detail pane, and item actions
+
+- **List rows**: level, UID, excerpt, `showAdditionalAttribute` values and state
+  chips; the git state chip appears only when the item's file is not clean.
+- **Detail pane**: Markdown item text (the host's `markdown-rendering@1`
+  capability; curated prose attributes such as `rationale` ride the same path),
+  active / normative / derived flags, parents with suspect/ok state, computed
+  children, references with their resolved/not-found state, extended attributes,
+  the **Changes since review** diff and the item's own plugin-computed findings.
+- **Action row** (top of the detail pane, rendered only with a selection):
+  **Approve** (`doorstop review UID`, plus the review commit when
+  `commitAfterReview` is on; disabled once the item is reviewed), **Clear suspect
+  links** (`doorstop clear UID [parents…]`), **Link** via the inline parent-UID
+  input (Doorstop UID grammar enforced; shell metacharacters rejected; the trash
+  control on a parent link row is **Unlink**, index-sourced), Stage / Unstage for
+  the item's own file on paired installs (`doorstop.git-stage` /
+  `doorstop.git-unstage`; see **Git actions**), and the **Ask agent** menu. Each
+  disables independently: Stage without unstaged (`Y`) changes, Unstage with
+  nothing staged (`X`), both mid-run.
 - **State chips** per item (feature spec §6): inactive, non-normative, reviewed /
   unreviewed changes, suspect links, no child links, no links, unknown link,
   missing reference.
-- **Changes since review** (item detail pane, paired installs only): an item with
+- **Changes since review** (detail pane, paired installs only): an item with
   unreviewed changes and a stored `reviewed` fingerprint gets a collapsed section;
   expanding it fetches the reviewed item file from git history via
   `doorstop.item-baseline`, stamp-matches it against the fingerprint and renders a
@@ -186,50 +250,51 @@ hidden in the Findings view) and `status-bar` (see below).
   reviewed version — history may have been rewritten"). The `doorstop: review
   <uid>` message is the historical anchor feature spec §12's deferred browser-side
   git parsing could not give; recovery runs server-side.
-- **Item actions** (item-action-palette): Review (`doorstop review UID`, plus the
-  review commit when `commitAfterReview` is on), Clear suspect links (`doorstop
-  clear UID [parents…]`), Edit (`doorstop edit UID`), Link/Unlink via inline UID
-  input (Doorstop UID grammar enforced; shell metacharacters rejected), and on
-  paired installs Stage / Unstage for the item's own file (`doorstop.git-stage` /
-  `doorstop.git-unstage`; see **Git actions**). Each disables independently: Stage
-  without unstaged (`Y`) changes, Unstage with nothing staged (`X`), both mid-run.
-- **Git actions** (paired only; otherwise every git control is hidden and you
-  commit manually):
-  - **Git status strip** — compact readout above the item list:
-    `⎇ <branch> · <n> staged · <n> dirty · ↑<ahead> ↓<behind>` (zero/absent parts
-    omitted, `no git` outside a repository, a retry link on fetch errors).
-    Refreshes on panel load, after every run (a stage, unstage or commit
-    invalidates the cache) and on click; outside a repository the other git
-    controls report `skipped`.
-  - **Stage all** — stages every Doorstop-managed file (root `.doorstop.yml`, each
-    document config, each item file) via `doorstop.git-stage`. Idempotent: a
-    second click over an already-staged set reports `clean — nothing to stage`
-    instead of a git error (staged deletions are skipped, not fatal). Disabled
-    during a run or with no documents in the loaded index, and only as fresh as
-    that index — files created after the last **Refresh** are missed until you
-    refresh and stage again.
-  - **Unstage (per item)** — a staged item file swaps its row's plus for a
-    **minus** and enables **Unstage** in the palette, both via
-    `doorstop.git-unstage` (`git reset -q -- :(literal)<path>` server-side). A file
-    both staged and further modified (`MM`) still shows the minus; the palette then
-    offers Stage and Unstage as two independently-disabled buttons. Unstaging
-    restores the index entry but never touches the working tree (a staged addition
-    returns to `??`, a staged deletion to an unstaged deletion); it is idempotent
-    (`clean — nothing to unstage`) and excludes unmerged paths (`UU`, `AA`, `DD`,
-    `DU`, `AU`, `UD`, `UA`), where `git reset` would silently resolve the conflict.
-    During a run no minus appears and the palette buttons are disabled; the per-row
-    affordance is also suppressed when the status file list is truncated, so stale
-    path data is never acted on.
-  - **Git commit** — a message input plus **Commit**, served by
-    `doorstop.git-commit`. It records **the staged index** (`git commit -m
-    <message>`, no pathspec, no add), exactly like the git CLI: unstaged WIP is
-    never swept in, files you staged yourself are included, and the strip's
-    `staged` count shows what a commit will record. Empty or whitespace-only
-    messages are rejected client-side (git would open an editor and hang the exec);
-    nothing staged reports `clean — nothing staged`. Outcomes are narrated in the
-    status bar (`staged <n> paths` / `committed <sha>` / `clean — nothing to stage`
-    / `clean — nothing staged` / `skipped` / `failed — <stderr excerpt>`), including
-    a failing pre-commit hook's stderr.
+
+### Git actions
+
+Paired only; otherwise every git control is hidden and you commit manually.
+
+- **Git status** — the slim toolbar chip above, and the full readout in the Git
+  view (branch, staged/dirty counts, ahead/behind). It refreshes on panel load,
+  after every run (a stage, unstage or commit invalidates the cache), from the
+  Git view's own refresh affordance and on chip click (which navigates, not
+  refreshes); outside a repository the other git controls report `skipped`.
+- **Stage all** (Git view) — stages every Doorstop-managed file (root
+  `.doorstop.yml`, each document config, each item file) via `doorstop.git-stage`.
+  Idempotent: a second click over an already-staged set reports `clean — nothing
+  to stage` instead of a git error (staged deletions are skipped, not fatal).
+  Disabled during a run or with no documents in the loaded index, and only as
+  fresh as that index — files created after the last **Refresh** are missed until
+  you refresh and stage again.
+- **Unstage / stage (per file)** — the Git view lists each changed
+  Doorstop-managed file with its own Stage/Unstage, the item rows swap their
+  plus for a **minus** on a staged file, and the detail pane's action row offers
+  the same pair for the selected item, all via `doorstop.git-unstage`
+  (`git reset -q -- :(literal)<path>` server-side). A file both staged and further
+  modified (`MM`) still shows the minus; the action row then offers Stage and
+  Unstage as two independently-disabled buttons. Unstaging restores the index
+  entry but never touches the working tree (a staged addition returns to `??`, a
+  staged deletion to an unstaged deletion); it is idempotent
+  (`clean — nothing to unstage`) and excludes unmerged paths (`UU`, `AA`, `DD`,
+  `DU`, `AU`, `UD`, `UA`), where `git reset` would silently resolve the conflict.
+  During a run no minus appears and the buttons are disabled; the per-file
+  affordance is also suppressed when the status file list is truncated, so stale
+  path data is never acted on.
+- **Git commit** (Git view) — a message input plus **Commit**, served by
+  `doorstop.git-commit`. It records **the staged index** (`git commit -m
+  <message>`, no pathspec, no add), exactly like the git CLI: unstaged WIP is
+  never swept in, files you staged yourself are included, and the chip's
+  `staged` count shows what a commit will record. Empty or whitespace-only
+  messages are rejected client-side (git would open an editor and hang the exec);
+  nothing staged reports `clean — nothing staged`. Enter submits, Escape clears
+  the draft. Outcomes are narrated in the status bar (`staged <n> paths` /
+  `committed <sha>` / `clean — nothing to stage` / `clean — nothing staged` /
+  `skipped` / `failed — <stderr excerpt>`), including a failing pre-commit hook's
+  stderr.
+
+### Asking the agent
+
 - **Ask the agent** menu: inserts ready-made prompts (explain, fix suspect links,
   draft child requirement, review readiness) into the session prompt editor from
   the item's paths and state (feature spec §7.3). **Start review session**
@@ -253,11 +318,12 @@ hidden in the Findings view) and `status-bar` (see below).
   button press only inserts — the subsession starts when the prompt is sent
   (the browser plugin API has no spawn/send surface; a true one-click spawn is
   a host-feature dependency — see the feature spec).
-- Fingerprints and requirement state are recomputed in the browser from the YAML
-  files; everything mutating goes through the visible `doorstop` CLI — paired,
-  headlessly via the server entry, or in a workspace terminal when unpaired —
-  plus, opt-in, the narrated review commit (`commitAfterReview`) — so all effects
-  stay auditable in git.
+
+Fingerprints and requirement state are recomputed in the browser from the YAML
+files; everything mutating goes through the visible `doorstop` CLI — paired,
+headlessly via the server entry, or in a workspace terminal when unpaired —
+plus, opt-in, the narrated review commit (`commitAfterReview`) — so all effects
+stay auditable in git.
 
 
 ## Commands
