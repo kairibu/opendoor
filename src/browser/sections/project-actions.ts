@@ -6,18 +6,19 @@
  * narrow `DoorstopPanelSectionsApi` interface (type-only import, so the runtime
  * dependency stays one-way: coordinator -> sections).
  *
- * Phase A: the toolbar carries the full git controls (Stage all, commit).
- * Phase B1: the per-file git controls moved into `sections/git-view.ts`; the
- * toolbar keeps only the slim status chip that navigates to the Git view.
+ * Phase B1: the git controls moved into `sections/git-view.ts`; the toolbar
+ * keeps only the slim status chip that navigates to the Git view.
+ * Phase B2: the run controls (Run validation / Publish HTML) moved into
+ * `sections/run-view.ts` — the toolbar is the slim identity + navigation row
+ * (title, tab strip, stale chip, Refresh, the publish-scoped confirmation
+ * notice, and the git chip); the run actions live in the Run view.
  */
 
 import { html, nothing, type TemplateResult } from "lit";
 import { classMap } from "lit/directives/class-map.js";
-import { doorstopIconSvg, publishIconSvg, refreshIconSvg, validateIconSvg } from "../doorstop-panel-icons.js";
+import { doorstopIconSvg, refreshIconSvg } from "../doorstop-panel-icons.js";
 import type { DoorstopPanelSectionsApi } from "../doorstop-panel-section-host.js";
 import {
-  doorstopPublishCommand,
-  doorstopPublishTarget,
   gitStatusText,
   viewTabCounts,
   VIEW_TAB_LABELS,
@@ -25,7 +26,6 @@ import {
 } from "../doorstop-panel-view-model.js";
 
 export function renderProjectActions(host: DoorstopPanelSectionsApi): TemplateResult {
-  const publishTarget = doorstopPublishTarget(host.result);
   const projectPath = host.context?.workspace.path ?? "";
   // The heading is the project path (not a static "Doorstop" label):
   // basename displayed, full path kept as the tooltip.
@@ -38,8 +38,6 @@ export function renderProjectActions(host: DoorstopPanelSectionsApi): TemplateRe
         ${host.stale ? html`<button type="button" class="doorstop-stale" title="Doorstop ran or files changed behind the panel — click to rescan" @click=${() => onRefreshClick(host)}>stale — refresh</button>` : nothing}
         ${host.confirmSkipped ? html`<span class="doorstop-muted doorstop-confirm-skipped" title="No confirmation dialog is available in this environment — publishing proceeded without one">confirmation skipped — publishing</span>` : nothing}
         <button type="button" class="doorstop-refresh" title="Re-read the workspace" @click=${() => onRefreshClick(host)}>${refreshIconSvg}Refresh</button>
-        <button type="button" class="doorstop-validate" title="Run \`doorstop\` in the workspace (terminal when unpaired)" ?disabled=${host.runInProgress !== undefined} @click=${() => onValidateClick(host)}>${validateIconSvg}Run validation</button>
-        <button type="button" class="doorstop-publish" title=${`Publish the tree to ${publishTarget}`} ?disabled=${host.runInProgress !== undefined} @click=${() => onPublishClick(host)}>${publishIconSvg}Publish HTML</button>
         ${renderGitStatus(host)}
       </div>
     </section>
@@ -116,8 +114,6 @@ function renderViewTab(
   `;
 }
 
-
-
 /**
  * The one-line git status chip — NAVIGATES to the Git view on click
  * (plan-view-tabs D3, resolved open question 2): the Git view's state table
@@ -156,31 +152,5 @@ export function renderGitStatus(host: DoorstopPanelSectionsApi): TemplateResult 
 
 export function onRefreshClick(host: DoorstopPanelSectionsApi): void {
   void host.controller?.invalidate();
-}
-
-export function onValidateClick(host: DoorstopPanelSectionsApi): void {
-  host.runDoorstop("validate", "Doorstop: validate", { op: "validate" }, "doorstop", true);
-}
-
-export function onPublishClick(host: DoorstopPanelSectionsApi): void {
-  // Publishing writes HTML artifacts across the workspace, so confirm
-  // before running when the host exposes a confirm dialog. Sandboxed
-  // plugin hosts may not define window.confirm (it silently evaluates
-  // false/undefined there), so feature-detect: run publish anyway and
-  // surface a muted notice rather than dropping the action.
-  const target = doorstopPublishTarget(host.result);
-  if (typeof window.confirm === "function") {
-    if (!window.confirm(`Publish the Doorstop tree as HTML to ${target} in the workspace terminal?`)) return;
-    host.confirmSkipped = false;
-  } else {
-    host.confirmSkipped = true;
-  }
-  host.runDoorstop(
-    "publish",
-    "Doorstop: publish",
-    { op: "publish", target },
-    doorstopPublishCommand(host.result, target),
-    false,
-  );
 }
 

@@ -7,11 +7,9 @@
 // ../doorstop-panel-element-test-support.ts.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { WorkspacePanelContextV5 } from "@jmfederico/pi-web/plugin-api";
 import { computeItemStamp } from "../../doorstop-state.js";
 import { loadDoorstopWorkspace } from "../doorstop-panel.js";
 import { DOORSTOP_GIT_STATUS_OPERATION } from "../../doorstop-backend-contract.js";
-import type { DoorstopWorkspaceController } from "../doorstop-panel-controller.js";
 import {
   EMPTY_WORKSPACE_MESSAGE,
   FINDINGS_EMPTY_HINT,
@@ -36,6 +34,7 @@ import {
   mountBody,
   mountGitBody,
   bindBody,
+  openView,
   makeGitStatusResponse,
   makeRunResponse,
   gitStatusFile,
@@ -44,22 +43,6 @@ import {
 
 // Shared DOM/confirm reset between tests.
 afterEach(resetElementTestEnvironment);
-
-/** Click one view tab and mirror the controller's resulting view back onto
- *  the body (plan-view-tabs D1: the view is controller state now, and the
- *  bare mountBody wiring — unlike the real host render — does not re-run the
- *  mirror after a click, so tests re-bind exactly as renderDoorstopPanel
- *  would). */
-async function clickViewTab(
-  body: DoorstopPanelBodyElement,
-  controller: DoorstopWorkspaceController,
-  context: WorkspacePanelContextV5,
-  view: "items" | "findings" | "git" | "run",
-): Promise<void> {
-  body.shadowRoot?.querySelector<HTMLElement>(`.doorstop-view-${view}`)?.click();
-  bindBody(body, controller, context);
-  await flushMicro(body);
-}
 
 describe("DoorstopPanelBodyElement (item list + selection)", () => {
   it("renders level-ordered rows with state chips per ItemStateKey and selects on click", async () => {
@@ -456,10 +439,9 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     const itemsTab = root.querySelector<HTMLElement>(".doorstop-view-items");
     expect(findingsTab?.getAttribute("aria-selected")).toBe("false");
     expect(itemsTab?.getAttribute("aria-selected")).toBe("true");
-    await clickViewTab(body, controller, context, "findings");
+    await openView(body, controller, context, "findings");
 
-    // Findings view replaces the item layout; docs/filters/search hide;
-    // the terminal actions stay reachable in both views.
+    // Findings view replaces the item layout; docs/filters/search hide.
     expect(root.querySelector(".doorstop-findings-view")).not.toBeNull();
     expect(root.querySelector(".doorstop-item-row")).toBeNull();
     expect(root.querySelector(".doorstop-doc-chip")).toBeNull();
@@ -468,11 +450,17 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     expect(findingsTab?.getAttribute("aria-selected")).toBe("true");
     expect(itemsTab?.getAttribute("aria-selected")).toBe("false");
     expect(root.querySelector(".doorstop-refresh")).not.toBeNull();
-    expect(root.querySelector(".doorstop-validate")).not.toBeNull();
-    expect(root.querySelector(".doorstop-publish")).not.toBeNull();
+    // plan-view-tabs B2: the run controls left the toolbar for the Run view,
+    // which stays one tab away from every view.
+    expect(root.querySelector(".doorstop-validate")).toBeNull();
+    expect(root.querySelector(".doorstop-publish")).toBeNull();
+    await openView(body, controller, context, "run");
+    expect(root.querySelector(".doorstop-run-validate")).not.toBeNull();
+    expect(root.querySelector(".doorstop-run-publish")).not.toBeNull();
+    await openView(body, controller, context, "findings");
 
     // Back to items.
-    await clickViewTab(body, controller, context, "items");
+    await openView(body, controller, context, "items");
     expect(root.querySelector(".doorstop-item-row")).not.toBeNull();
     expect(root.querySelector(".doorstop-findings-view")).toBeNull();
     expect(itemsTab?.getAttribute("aria-selected")).toBe("true");
@@ -498,7 +486,7 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     expect(root.querySelector('.doorstop-doc-chip[data-prefix="REQ"]')?.classList.contains("is-selected")).toBe(true);
 
     // The findings view removes the items-only controls entirely…
-    await clickViewTab(body, controller, context, "findings");
+    await openView(body, controller, context, "findings");
     expect(root.querySelector(".doorstop-state-filter")).toBeNull();
     expect(root.querySelector(".doorstop-search")).toBeNull();
     expect(root.querySelector(".doorstop-doc-chip")).toBeNull();
@@ -510,7 +498,7 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     // passes) — so assert the preserved element state that drives the
     // controls, the controls that happy-dom reflects faithfully, and that
     // the re-created <select> is wired to the preserved value.
-    await clickViewTab(body, controller, context, "items");
+    await openView(body, controller, context, "items");
     select = root.querySelector<HTMLSelectElement>(".doorstop-state-filter");
     search = root.querySelector<HTMLInputElement>(".doorstop-search");
     expect(body.stateFilter).toBe("suspect-link");
@@ -543,7 +531,7 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     const { body, controller, context } = await mountBody(() => Promise.resolve(result));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
-    await clickViewTab(body, controller, context, "findings");
+    await openView(body, controller, context, "findings");
 
     const rows = [...(root.querySelectorAll(".doorstop-finding-row") ?? [])];
     const messages = rows.map((row) => row.querySelector(".doorstop-finding-message")?.textContent);
@@ -592,7 +580,7 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     const { body, controller, context } = await mountGitBody(backend, () => Promise.resolve(result));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
-    await clickViewTab(body, controller, context, "findings");
+    await openView(body, controller, context, "findings");
 
     // Kind 1 — the existing navigable-UID row is unchanged: a uid button,
     // no path link.
@@ -631,7 +619,7 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     const { body, controller, context } = await mountBody(() => Promise.resolve(result));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
-    await clickViewTab(body, controller, context, "findings");
+    await openView(body, controller, context, "findings");
 
     // REQ9999 is not in index.byUid → the row renders the inert half of the
     // "clickable only when the uid exists" rule: a plain <code>, not the
@@ -653,7 +641,7 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
-    await clickViewTab(body, controller, context, "findings");
+    await openView(body, controller, context, "findings");
 
     const counts = root.querySelector(".doorstop-findings-counts");
     expect(counts?.textContent).toBe("1 error · 3 warnings · 3 info");
@@ -679,7 +667,7 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     expect(root.querySelector('.doorstop-item-row[data-uid="TST001"]')).toBeNull();
 
     // Switch to findings and click TST001's UID row.
-    await clickViewTab(body, controller, context, "findings");
+    await openView(body, controller, context, "findings");
     const uidButton = root.querySelector<HTMLElement>('.doorstop-finding-uid[data-uid="TST001"]');
     expect(uidButton).not.toBeNull();
     uidButton?.click();
@@ -705,7 +693,7 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     const { body, controller, context } = await mountBody(() => Promise.resolve(result));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
-    await clickViewTab(body, controller, context, "findings");
+    await openView(body, controller, context, "findings");
 
     const empty = root.querySelector(".doorstop-findings-view .doorstop-empty");
     expect(empty?.textContent).toContain(FINDINGS_EMPTY_MESSAGE);
@@ -715,13 +703,13 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     expect(root.querySelector(".doorstop-findings-note")?.textContent).toContain(FINDINGS_PLUGIN_LOCAL_NOTE);
   });
 
-  it("keeps the Run validation terminal action reachable from the findings view", async () => {
-    const { body, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
+  it("keeps the Run validation terminal action one tab away from the findings view (B2: run controls live in the Run view)", async () => {
+    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
-    root.querySelector<HTMLElement>(".doorstop-view-findings")?.click();
-    await flushMicro(body);
-    root.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await openView(body, controller, context, "findings");
+    await openView(body, controller, context, "run");
+    root.querySelector<HTMLElement>(".doorstop-run-validate")?.click();
     await settle();
     expect(context.terminal.runCommand).toHaveBeenCalledWith({
       title: "Doorstop: validate",

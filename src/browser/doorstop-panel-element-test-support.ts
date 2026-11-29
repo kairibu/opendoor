@@ -22,6 +22,7 @@ import {
   type DoorstopWorkspaceJob,
 } from "./doorstop-panel-controller.js";
 import type { DoorstopWorkspaceResult } from "./doorstop-panel.js";
+import type { DoorstopPanelView } from "./doorstop-panel-view-model.js";
 import {
   bodyElementTag,
   defineDoorstopPanelElements,
@@ -312,6 +313,34 @@ export async function selectItemRow(
   body.shadowRoot?.querySelector<HTMLElement>(`.doorstop-item-row[data-uid="${uid}"]`)?.click();
   bindBody(body, controller, context);
   await flushMicro(body);
+}
+
+/** Switch the panel to a view area and mirror the controller's view back onto
+ *  the body (the host render wiring `bindBody` stands in for: the view is
+ *  controller state since plan-view-tabs D1, so a tab click alone does not
+ *  re-render the body in these mounts). */
+export async function openView(
+  body: DoorstopPanelBodyElement,
+  controller: DoorstopWorkspaceController,
+  context: WorkspacePanelContextV5,
+  view: DoorstopPanelView,
+): Promise<void> {
+  body.shadowRoot?.querySelector<HTMLElement>(`.doorstop-view-${view}`)?.click();
+  bindBody(body, controller, context);
+  await flushMicro(body);
+}
+
+/** Trigger one of the Run view's terminal actions. Plan-view-tabs B2 moved
+ *  validate/publish out of the toolbar into the Run view, so the run-dispatch
+ *  suites open that view first and click its button. */
+export async function clickRunAction(
+  body: DoorstopPanelBodyElement,
+  controller: DoorstopWorkspaceController,
+  context: WorkspacePanelContextV5,
+  action: "validate" | "publish",
+): Promise<void> {
+  await openView(body, controller, context, "run");
+  body.shadowRoot?.querySelector<HTMLElement>(`.doorstop-run-${action}`)?.click();
 }
 
 // --- test helpers ------------------------------------------------------------------------

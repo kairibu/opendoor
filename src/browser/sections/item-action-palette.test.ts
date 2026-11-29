@@ -38,6 +38,7 @@ import {
   gitStatusFile,
   selectItemRow,
   bindBody,
+  clickRunAction,
   makeRunResponse,
   makeRun,
   opendoorProvider,
@@ -62,8 +63,8 @@ function bodyShell(body: DoorstopPanelBodyElement): BodyShell {
 
 describe("DoorstopPanelBodyElement (terminal actions: exact command lines + metadata)", () => {
   it("runs validation with the exact command and open:true", async () => {
-    const { body, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
+    await clickRunAction(body, controller, context, "validate");
     await settle();
     expect(context.terminal.runCommand).toHaveBeenCalledWith({
       title: "Doorstop: validate",
@@ -75,8 +76,8 @@ describe("DoorstopPanelBodyElement (terminal actions: exact command lines + meta
 
   it("confirms before publishing and runs the exact publish command with open:false", async () => {
     const confirmSpy = stubConfirm(true);
-    const { body, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-publish")?.click();
+    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
+    await clickRunAction(body, controller, context, "publish");
     await settle();
     expect(confirmSpy).toHaveBeenCalled();
     expect(context.terminal.runCommand).toHaveBeenCalledWith({
@@ -89,7 +90,7 @@ describe("DoorstopPanelBodyElement (terminal actions: exact command lines + meta
     // Declining the confirmation runs nothing.
     vi.mocked(context.terminal.runCommand).mockClear();
     stubConfirm(false);
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-publish")?.click();
+    await clickRunAction(body, controller, context, "publish");
     await settle();
     expect(context.terminal.runCommand).not.toHaveBeenCalled();
   });
@@ -100,7 +101,7 @@ describe("DoorstopPanelBodyElement (terminal actions: exact command lines + meta
     // publish still runs, but the skipped confirmation is made visible.
     delete (window as unknown as WindowWithConfirm).confirm;
     const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-publish")?.click();
+    await clickRunAction(body, controller, context, "publish");
     await settle();
     expect(context.terminal.runCommand).toHaveBeenCalledWith({
       title: "Doorstop: publish",

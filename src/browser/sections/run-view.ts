@@ -1,7 +1,8 @@
 /**
  * Section module for the Doorstop panel body element: Run view: the validate
  * and publish controls plus the last run's expanded output (plan-view-tabs
- * D4) — the run-scoped actions as a full panel view area.
+ * D4, the sole control site since phase B2) — the run-scoped actions as a
+ * full panel view area.
  *
  * Free render functions and handlers.  All state lives in the coordinator
  * (`../doorstop-panel-element.ts`), whose surface this module sees through the
@@ -24,13 +25,15 @@ import { doorstopPublishCommand, doorstopPublishTarget } from "../doorstop-panel
 import { renderStatusBarBody } from "./status-bar.js";
 
 /**
- * The Run view (plan-view-tabs D4): Validate + Publish (the handlers are the
- * project-actions copies verbatim — Phase A is additive and the toolbar keeps
- * its own; Phase B2 moves the toolbar copies out) and the last run's output
- * body, reusing `renderStatusBarBody` (same data, two render sites, one
- * function). Renders from `lastRun` ALONE — result-independent, so the view
- * works before the first load lands. The bottom status bar stays in every
- * view as the compact one-line outcome (D4); this is the expanded home.
+ * The Run view (plan-view-tabs D4): Validate + Publish and the last run's
+ * output body, reusing `renderStatusBarBody` (same data, two render sites,
+ * one function). The handlers below are THE handlers since phase B2 moved
+ * them out of the toolbar — this view is the only control site; the toolbar
+ * keeps just the identity/navigation row plus the publish-scoped
+ * `confirmSkipped` notice. Renders from `lastRun` ALONE — result-independent,
+ * so the view works before the first load lands. The bottom status bar stays
+ * in every view as the compact one-line outcome (D4); this is the expanded
+ * home.
  */
 export function renderRunView(host: DoorstopPanelSectionsApi): TemplateResult {
   const lastRun = host.lastRun;

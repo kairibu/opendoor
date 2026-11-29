@@ -17,6 +17,8 @@ import {
   withGitStatusBackend,
   mountBody,
   bindBody,
+  clickRunAction,
+  openView,
   makeRunResponse,
   resetElementTestEnvironment,
 } from "../doorstop-panel-element-test-support.js";
@@ -33,7 +35,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     });
     const invalidate = vi.spyOn(controller, "invalidate").mockImplementation(() => Promise.resolve());
 
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
 
     // The structured request went to the peer; the terminal was NOT used;
@@ -80,7 +82,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
       peer: peerFailed,
       provider: opendoorProvider,
     });
-    failed.body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(failed.body, failed.controller, failed.context, "validate");
     await flushMicro(failed.body);
     expect(failed.controller.lastRun?.status).toBe("failed");
     expect(failed.controller.lastRun?.exitCode).toBe(3);
@@ -93,7 +95,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
       peer: peerKilled,
       provider: opendoorProvider,
     });
-    killed.body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(killed.body, killed.controller, killed.context, "validate");
     await flushMicro(killed.body);
     expect(killed.controller.lastRun?.status).toBe("killed");
     expect(killed.controller.lastRun?.signal).toBe("SIGTERM");
@@ -119,7 +121,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     });
     const invalidate = vi.spyOn(controller, "invalidate").mockImplementation(() => Promise.resolve());
 
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
 
     // The run never wrote to the workspace: no rescan. The server error text
@@ -151,7 +153,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
       peer: peerGit,
       provider: gitProvider,
     });
-    git.body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(git.body, git.controller, git.context, "validate");
     await flushMicro(git.body);
     expect(git.context.terminal.runCommand).toHaveBeenCalledWith({
       title: "Doorstop: validate",
@@ -168,7 +170,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     const noPeer = await mountBody(() => Promise.resolve(makeTreeResult()), {
       provider: opendoorProvider,
     });
-    noPeer.body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(noPeer.body, noPeer.controller, noPeer.context, "validate");
     await flushMicro(noPeer.body);
     expect(noPeer.context.terminal.runCommand).toHaveBeenCalled();
     expect(noPeer.controller.lastRun).toBeUndefined();
@@ -180,7 +182,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
       peerChannelOnly: true,
       provider: opendoorProvider,
     });
-    channelOnly.body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(channelOnly.body, channelOnly.controller, channelOnly.context, "validate");
     await flushMicro(channelOnly.body);
     expect(channelOnly.context.terminal.runCommand).toHaveBeenCalledWith({
       title: "Doorstop: validate",
@@ -194,7 +196,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     // No provider and no peer at all (the default context): terminal path,
     // nothing new.
     const unpaired = await mountBody(() => Promise.resolve(makeTreeResult()));
-    unpaired.body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(unpaired.body, unpaired.controller, unpaired.context, "validate");
     await flushMicro(unpaired.body);
     expect(unpaired.context.terminal.runCommand).toHaveBeenCalled();
     expect(unpaired.controller.lastRun).toBeUndefined();
@@ -223,7 +225,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
 
     // Validate carries no arguments.
     peer.mockClear();
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
     expect(peer).toHaveBeenCalledWith("doorstop.run", { op: "validate" });
   });
@@ -248,21 +250,34 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     bindBody(body, controller, context);
     await flushMicro(body);
 
-    const buttons = [
-      root.querySelector<HTMLButtonElement>(".doorstop-validate"),
-      root.querySelector<HTMLButtonElement>(".doorstop-publish"),
+    // The item action row (items view) and the Run view's terminal actions
+    // are all guarded by the same run-in-flight marker (plan-view-tabs B2:
+    // validate/publish left the toolbar for the Run view).
+    const itemButtons = (): (HTMLButtonElement | null)[] => [
       root.querySelector<HTMLButtonElement>(".doorstop-review"),
       root.querySelector<HTMLButtonElement>(".doorstop-clear"),
       root.querySelector<HTMLButtonElement>(".doorstop-link"),
     ];
-    for (const button of buttons) expect(button?.disabled).toBe(false);
+    const runButtons = (): (HTMLButtonElement | null)[] => [
+      root.querySelector<HTMLButtonElement>(".doorstop-run-validate"),
+      root.querySelector<HTMLButtonElement>(".doorstop-run-publish"),
+    ];
+    for (const button of itemButtons()) expect(button?.disabled).toBe(false);
+    await openView(body, controller, context, "run");
+    expect(runButtons()[0]).not.toBeNull();
+    expect(runButtons()[1]).not.toBeNull();
+    for (const button of runButtons()) expect(button?.disabled).toBe(false);
 
     // A pending run disables every action button synchronously.
-    root.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    runButtons()[0]?.click();
     expect(controller.runInProgress).toBe("Doorstop: validate");
     bindBody(body, controller, context);
     await flushMicro(body);
-    for (const button of buttons) expect(button?.disabled).toBe(true);
+    for (const button of runButtons()) expect(button?.disabled).toBe(true);
+
+    // The item action row is guarded too while the run is in flight.
+    await openView(body, controller, context, "items");
+    for (const button of itemButtons()) expect(button?.disabled).toBe(true);
 
     // Landing the run re-enables them and clears the marker.
     resolvePeer(makeRunResponse());
@@ -270,7 +285,9 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     expect(controller.runInProgress).toBeUndefined();
     bindBody(body, controller, context);
     await flushMicro(body);
-    for (const button of buttons) expect(button?.disabled).toBe(false);
+    for (const button of itemButtons()) expect(button?.disabled).toBe(false);
+    await openView(body, controller, context, "run");
+    for (const button of runButtons()) expect(button?.disabled).toBe(false);
   });
 
   it("keeps the status bar across an invalidate and clears it only on dismiss", async () => {
@@ -280,7 +297,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
       provider: opendoorProvider,
     });
 
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
     bindBody(body, controller, context);
     await flushMicro(body);
@@ -316,7 +333,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     });
 
     // Run 1 → auto-expanded.
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
     bindBody(body, controller, context);
     await flushMicro(body);
@@ -329,7 +346,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     expect(body.shadowRoot?.querySelector(".doorstop-status-bar")).toBeNull();
 
     // Run 2 (a NEW run object with output) re-expands the bar automatically.
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
     bindBody(body, controller, context);
     await flushMicro(body);
@@ -349,16 +366,18 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
       provider: opendoorProvider,
     });
 
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
     bindBody(body, controller, context);
     await flushMicro(body);
     const root = body.shadowRoot;
     // The status row is visible with no output body and no expand control.
+    // Scoped to the BAR: the Run view (where the run was triggered) is the
+    // expanded home of the same data (D4) and renders its own body.
     expect(root?.querySelector(".doorstop-status-bar")).not.toBeNull();
-    expect(root?.querySelector(".doorstop-last-run")).toBeNull();
+    expect(root?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
     expect(root?.querySelector(".doorstop-status-bar [aria-expanded]")).toBeNull();
-    expect(root?.querySelector(".doorstop-last-run-status")?.textContent).toBe("ok");
+    expect(root?.querySelector(".doorstop-status-bar .doorstop-last-run-status")?.textContent).toBe("ok");
   });
 
   it("renders truncation notices and the killed badge", async () => {
@@ -378,7 +397,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
       peer,
       provider: opendoorProvider,
     });
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
     bindBody(body, controller, context);
     await flushMicro(body);
@@ -389,8 +408,10 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     expect(root?.querySelector(".doorstop-last-run")).not.toBeNull();
     expect(root?.querySelector(".doorstop-last-run-status")?.textContent).toBe("killed (timeout)");
     expect(root?.querySelector(".doorstop-last-run-meta")?.textContent).toContain("SIGTERM");
-    expect(root?.querySelectorAll(".doorstop-last-run-notice")).toHaveLength(2);
-    const sectionText = root?.querySelector(".doorstop-last-run")?.textContent ?? "";
+    // Scoped to the BAR: the Run view renders the same body (D4), so an
+    // unscoped count would see both render sites.
+    expect(root?.querySelectorAll(".doorstop-status-bar .doorstop-last-run-notice")).toHaveLength(2);
+    const sectionText = root?.querySelector(".doorstop-status-bar .doorstop-last-run")?.textContent ?? "";
     expect(sectionText).toContain("truncated by the host stream limit");
     expect(sectionText).toContain("partial output");
     expect(sectionText).toContain("partial err");

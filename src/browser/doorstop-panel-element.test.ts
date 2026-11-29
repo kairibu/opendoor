@@ -27,6 +27,8 @@ import {
   opendoorProvider,
   mountBody,
   bindBody,
+  clickRunAction,
+  openView,
   makeRunResponse,
   resetElementTestEnvironment,
 } from "./doorstop-panel-element-test-support.js";
@@ -255,10 +257,12 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / palette
       provider: opendoorProvider,
     });
 
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    // plan-view-tabs B2: the run controls live in the Run view, so the run is
+    // triggered there and the panel returns to the items view before the
+    // section order is read.
+    await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
-    bindBody(body, controller, context);
-    await flushMicro(body);
+    await openView(body, controller, context, "items");
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
     // With a live run committed, the auto-expanded status bar is the LAST
@@ -377,7 +381,7 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / palette
       peer,
       provider: opendoorProvider,
     });
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-validate")?.click();
+    await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
     // Switch to the findings view: the palette must vanish, the status bar
     // (and its already-expanded output) must remain.
