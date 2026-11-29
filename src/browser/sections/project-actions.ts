@@ -13,6 +13,15 @@
  * (title, tab strip, stale chip, the publish-scoped confirmation notice,
  * the git chip, and the icon-only Refresh button last on the right); the
  * run actions live in the Run view.
+ *
+ * Plan plan-panel-chrome-alignment §2: the row is the host's `.ui-toolbar` with
+ * `.ui-toolbar-group` children, matching the bundled Git plugin's chrome. The
+ * shared bundle supplies the flex row, the gapless 32px controls, the
+ * bottom rule and the hover/selection states; this module only adds the muted
+ * 12px heading text and the trailing-group alignment. The stale and git-status
+ * chips deliberately keep their own `doorstop-*` chip styling (no
+ * `ui-button`): they are status pills, not controls, and the toolbar group
+ * keeps a small local gap so they never butt flush.
  */
 
 import { html, nothing, type TemplateResult } from "lit";
@@ -32,15 +41,15 @@ export function renderProjectActions(host: DoorstopPanelSectionsApi): TemplateRe
   // basename displayed, full path kept as the tooltip.
   const projectLabel = projectPath === "" ? "Doorstop" : projectPath.split("/").filter(Boolean).pop() ?? projectPath;
   return html`
-    <section class="doorstop-project-actions">
+    <section class="doorstop-project-actions ui-toolbar">
       <strong class="doorstop-title" title=${projectPath === "" ? nothing : projectPath}>${doorstopIconSvg}${projectLabel}</strong>
       ${renderViewToggle(host)}
-      <div class="doorstop-toolbar-actions">
+      <div class="doorstop-toolbar-actions ui-toolbar-group">
         ${host.stale ? html`<button type="button" class="doorstop-stale" title="Doorstop ran or files changed behind the panel — click to rescan" @click=${() => onRefreshClick(host)}>stale — refresh</button>` : nothing}
         ${host.confirmSkipped ? html`<span class="doorstop-muted doorstop-confirm-skipped" title="No confirmation dialog is available in this environment — publishing proceeded without one">confirmation skipped — publishing</span>` : nothing}
         ${renderGitStatus(host)}
         <!-- Icon-only Refresh, last (right-most) in the toolbar row. -->
-        <button type="button" class="doorstop-refresh" title="Re-read the workspace" aria-label="Refresh" @click=${() => onRefreshClick(host)}>${refreshIconSvg}</button>
+        <button type="button" class="ui-button doorstop-refresh" title="Re-read the workspace" aria-label="Refresh" @click=${() => onRefreshClick(host)}>${refreshIconSvg}</button>
       </div>
     </section>
   `;
@@ -58,11 +67,20 @@ export function renderProjectActions(host: DoorstopPanelSectionsApi): TemplateRe
  *
  * Strip order (user request): Items, Git, Run ("Doorstop"), Findings — the
  * everyday views first, the exception report last.
+ *
+ * Plan plan-panel-chrome-alignment §2: the strip is a `.ui-toolbar-group` of
+ * `ui-button` tabs, so the shared bundle owns the gapless 32px sizing, the
+ * inter-button separators and the hover state. Selection is expressed the Git
+ * plugin's way — background + font color through the shared
+ * `[aria-pressed="true"]` rule (plus a local override in
+ * `styles/project-actions.ts`), not a hand-drawn pill. The role=tab /
+ * aria-selected semantics stay: the shared pattern is appearance only and does
+ * not replace the ARIA tab contract.
  */
 export function renderViewToggle(host: DoorstopPanelSectionsApi): TemplateResult {
   const counts = viewTabCounts(host.result, host.gitStatusView, host.lastRun);
   return html`
-    <div class="doorstop-view-toggle" role="tablist" aria-label="Requirements panel view">
+    <div class="doorstop-view-toggle ui-toolbar-group" role="tablist" aria-label="Requirements panel view">
       ${renderViewTab(host, "items", "Item list and detail")}
       ${renderViewTab(
         host,
@@ -109,10 +127,12 @@ function renderViewTab(
       role="tab"
       class=${classMap({
         "doorstop-view-tab": true,
+        "ui-button": true,
         [`doorstop-view-${view}`]: true,
         "is-selected": selected,
       })}
       aria-selected=${selected ? "true" : "false"}
+      aria-pressed=${selected ? "true" : "false"}
       title=${title}
       @click=${() => { host.controller?.setView(view); }}
     >${VIEW_TAB_LABELS[view]}${badge}</button>

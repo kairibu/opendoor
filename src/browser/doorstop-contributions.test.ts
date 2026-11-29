@@ -42,6 +42,7 @@ import type { DoorstopWorkspaceController } from "./doorstop-panel-controller.js
 import { createOpendoorBrowserContributions } from "./doorstop-contributions.js";
 import { makeRunResponse, opendoorProvider } from "./doorstop-panel-element-test-support.js";
 import { createDoorstopMarkdownHolder, type DoorstopMarkdownHolder } from "./doorstop-markdown.js";
+import { createDoorstopStylesheetHolder, type DoorstopStylesheetHolder } from "./doorstop-styles.js";
 import { createFakeFiles, dirEntry, fileEntry, text, tree, type FakeWorkspaceFiles } from "../test-support.js";
 import {
   doorstopWorkspace,
@@ -121,8 +122,12 @@ function makeResult(counts: Partial<DoorstopCounts> = {}): DoorstopWorkspaceResu
 
 // --- helpers -----------------------------------------------------------------
 
-function createContributions(runtimePluginId = "opendoor", markdown: DoorstopMarkdownHolder = createDoorstopMarkdownHolder()) {
-  return createOpendoorBrowserContributions(runtimePluginId, html, svg, markdown);
+function createContributions(
+  runtimePluginId = "opendoor",
+  markdown: DoorstopMarkdownHolder = createDoorstopMarkdownHolder(),
+  styles: DoorstopStylesheetHolder = createDoorstopStylesheetHolder(),
+) {
+  return createOpendoorBrowserContributions(runtimePluginId, html, svg, markdown, styles);
 }
 
 /** The label contribution's two synchronous callbacks, guarded to be
@@ -244,10 +249,13 @@ describe("panel render wiring", () => {
     // Plan §2.1: the render also mirrors the host markdown renderer resolved
     // from the capability holder; give the holder one so the binding is
     // asserted by identity (a renderer-less holder binds `undefined`, the
-    // detail pane's escaped-text fallback).
+    // detail pane's escaped-text fallback). The stylesheet holder is filled
+    // the same way (plan plan-panel-chrome-alignment §1).
     const markdown = createDoorstopMarkdownHolder();
     markdown.renderer = { render: () => html`<p class="markdown-stub"></p>` };
-    const contributions = createContributions("opendoor", markdown);
+    const styles = createDoorstopStylesheetHolder();
+    styles.integration = { registerRoot: () => () => undefined };
+    const contributions = createContributions("opendoor", markdown, styles);
     const panel = contributions.workspacePanels?.[0];
     if (panel === undefined) throw new Error("Expected opendoor panel contribution");
 
@@ -296,6 +304,10 @@ describe("panel render wiring", () => {
       // Plan §2.1: the host markdown renderer for the item body, mirrored from
       // the capability holder that `start()` fills in.
       "markdownRenderer",
+      // Plan plan-panel-chrome-alignment §1: the host shared-UI stylesheet
+      // integration, mirrored from its own holder (the body element registers
+      // its shadow root with it on connect).
+      "stylesheetIntegration",
       "result",
       "loading",
       "stale",
@@ -323,32 +335,33 @@ describe("panel render wiring", () => {
     expect(updated.values[0]).toBe(controller);
     expect(updated.values[1]).toBe(context);
     expect(updated.values[2]).toBe(markdown.renderer);
-    expect(updated.values[3]).toBe(controller.result);
-    expect(updated.values[4]).toBe(controller.loading);
-    expect(updated.values[5]).toBe(controller.stale);
-    expect(updated.values[6]).toBe(controller.error);
-    expect(updated.values[7]).toBe(controller.selectedUid);
-    expect(updated.values[8]).toBe(controller.selectedDocumentPrefix);
-    expect(updated.values[9]).toBe(controller.stateFilter);
-    expect(updated.values[10]).toBe(controller.search);
-    expect(updated.values[10]).toBe("allocated");
+    expect(updated.values[3]).toBe(styles.integration);
+    expect(updated.values[4]).toBe(controller.result);
+    expect(updated.values[5]).toBe(controller.loading);
+    expect(updated.values[6]).toBe(controller.stale);
+    expect(updated.values[7]).toBe(controller.error);
+    expect(updated.values[8]).toBe(controller.selectedUid);
+    expect(updated.values[9]).toBe(controller.selectedDocumentPrefix);
+    expect(updated.values[10]).toBe(controller.stateFilter);
+    expect(updated.values[11]).toBe(controller.search);
+    expect(updated.values[11]).toBe("allocated");
     // plan-view-tabs D1: the view mirror.
-    expect(updated.values[11]).toBe(controller.view);
-    expect(updated.values[11]).toBe("git");
+    expect(updated.values[12]).toBe(controller.view);
+    expect(updated.values[12]).toBe("git");
     // The Phase D additions mirror by identity too.
-    expect(updated.values[12]).toBe(controller.lastRun);
-    expect(updated.values[13]).toBe(controller.runInProgress);
-    expect(updated.values[13]).toBe("Doorstop: validate");
+    expect(updated.values[13]).toBe(controller.lastRun);
+    expect(updated.values[14]).toBe(controller.runInProgress);
+    expect(updated.values[14]).toBe("Doorstop: validate");
     // The baseline cache state mirrors as counters/flag (plain values).
-    expect(updated.values[14]).toBe(controller.baselineVersion);
-    expect(updated.values[14]).toBe(0);
-    expect(updated.values[15]).toBe(controller.baselineInFlight);
-    expect(updated.values[15]).toBeUndefined();
-    // The Phase D step 16 git-status strip state mirrors by identity / flag.
-    expect(updated.values[16]).toBe(controller.gitStatusView);
+    expect(updated.values[15]).toBe(controller.baselineVersion);
+    expect(updated.values[15]).toBe(0);
+    expect(updated.values[16]).toBe(controller.baselineInFlight);
     expect(updated.values[16]).toBeUndefined();
-    expect(updated.values[17]).toBe(controller.gitStatusInFlight);
-    expect(updated.values[17]).toBe(false);
+    // The Phase D step 16 git-status strip state mirrors by identity / flag.
+    expect(updated.values[17]).toBe(controller.gitStatusView);
+    expect(updated.values[17]).toBeUndefined();
+    expect(updated.values[18]).toBe(controller.gitStatusInFlight);
+    expect(updated.values[18]).toBe(false);
   });
 
   // V5 plugwire guard: the panel never consults the host's read-only catalog

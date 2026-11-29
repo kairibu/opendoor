@@ -435,7 +435,16 @@ export function unlinkLink(host: DoorstopPanelSectionsApi, item: ItemRecord, tar
 
 /** The item's action row: Approve / Clear suspects / Stage / Unstage, the
  *  free-text Link input and the Ask-agent menu. Rendered under the detail
- *  head — the actions belong to the item that head names. */
+ *  head — the actions belong to the item that head names.
+ *
+ *  Plan plan-panel-chrome-alignment §3: the palette is the host's `.ui-toolbar`
+ *  and the four primary actions are a single `.ui-toolbar-group` of
+ *  `ui-button` controls, so they read like the bundled Git plugin's staging
+ *  row (32px, gapless, shared hover/disabled states). The free-text Link group
+ *  and the Ask-agent menu stay OUTSIDE the shared classes on purpose: they are
+ *  plugin-specific controls and keep the hand-rolled input/button look — the
+ *  `button:not(.ui-button)` reset guard in `styles/base.ts` is what makes that
+ *  possible. */
 export function renderItemActionRow(
   host: DoorstopPanelSectionsApi,
   item: ItemRecord,
@@ -443,7 +452,7 @@ export function renderItemActionRow(
 ): TemplateResult {
   const suspects = suspectParentItems(item, index);
   return html`
-    <div class="doorstop-action-palette" role="group" aria-label="Item actions">
+    <div class="doorstop-action-palette ui-toolbar" role="group" aria-label="Item actions">
       ${renderActionRow(host, item, index, suspects)}
     </div>
   `;
@@ -466,44 +475,46 @@ export function renderActionRow(
   const stageable = itemStageable(gitFile);
   const unstageable = itemUnstageable(gitFile);
   return html`
-    <button
-      type="button"
-      class="doorstop-review"
-      ?disabled=${reviewed || host.runInProgress !== undefined}
-      title=${reviewed
-        ? `${item.uid} is already reviewed against its current fingerprint`
-        : `Mark ${item.uid} reviewed`}
-      @click=${() => { reviewItem(host, item); }}
-    >Approve</button>
-    <button
-      type="button"
-      class="doorstop-clear"
-      ?disabled=${suspects.length === 0 || host.runInProgress !== undefined}
-      title=${suspects.length === 0
-        ? `No suspect links to clear`
-        : `Re-record the parent fingerprints of ${item.uid}`}
-      @click=${() => { clearSuspects(host, item, suspectUids); }}
-    >Clear suspect links</button>
-    ${gitStatus === undefined
-      ? nothing
-      : html`<button
-          type="button"
-          class="doorstop-item-stage"
-          ?disabled=${host.runInProgress !== undefined || !stageable}
-          title=${stageable
-            ? `Stage ${item.path}`
-            : `${item.uid} has no unstaged changes — commit next`}
-          @click=${() => { host.stageItem(item); }}
-        >${gitStageIconSvg}Stage</button>
-        <button
-          type="button"
-          class="doorstop-item-unstage"
-          ?disabled=${host.runInProgress !== undefined || !unstageable}
-          title=${unstageable
-            ? `Unstage ${item.path} (git reset)`
-            : `${item.uid} has nothing staged`}
-          @click=${() => { host.unstageItem(item); }}
-        >${gitUnstageIconSvg}Unstage</button>`}
+    <div class="ui-toolbar-group doorstop-action-group">
+      <button
+        type="button"
+        class="ui-button doorstop-review"
+        ?disabled=${reviewed || host.runInProgress !== undefined}
+        title=${reviewed
+          ? `${item.uid} is already reviewed against its current fingerprint`
+          : `Mark ${item.uid} reviewed`}
+        @click=${() => { reviewItem(host, item); }}
+      >Approve</button>
+      <button
+        type="button"
+        class="ui-button doorstop-clear"
+        ?disabled=${suspects.length === 0 || host.runInProgress !== undefined}
+        title=${suspects.length === 0
+          ? `No suspect links to clear`
+          : `Re-record the parent fingerprints of ${item.uid}`}
+        @click=${() => { clearSuspects(host, item, suspectUids); }}
+      >Clear suspect links</button>
+      ${gitStatus === undefined
+        ? nothing
+        : html`<button
+            type="button"
+            class="ui-button doorstop-item-stage"
+            ?disabled=${host.runInProgress !== undefined || !stageable}
+            title=${stageable
+              ? `Stage ${item.path}`
+              : `${item.uid} has no unstaged changes — commit next`}
+            @click=${() => { host.stageItem(item); }}
+          >${gitStageIconSvg}Stage</button>
+          <button
+            type="button"
+            class="ui-button doorstop-item-unstage"
+            ?disabled=${host.runInProgress !== undefined || !unstageable}
+            title=${unstageable
+              ? `Unstage ${item.path} (git reset)`
+              : `${item.uid} has nothing staged`}
+            @click=${() => { host.unstageItem(item); }}
+          >${gitUnstageIconSvg}Unstage</button>`}
+    </div>
     <div class="doorstop-op">
       <input
         type="text"

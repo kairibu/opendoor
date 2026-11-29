@@ -244,7 +244,9 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / item ac
     // plan-view-tabs B3/D5 — there is no panel-level palette section.
     const sections = [...root.children].filter((child) => child.tagName === "SECTION");
     expect(sections.map((section) => section.className)).toEqual([
-      "doorstop-project-actions",
+      // Plan plan-panel-chrome-alignment §2: the toolbar also carries the
+      // host's shared-UI toolbar class.
+      "doorstop-project-actions ui-toolbar",
       "doorstop-viewer",
     ]);
     expect(root.querySelector(".doorstop-status-bar")).toBeNull();
@@ -272,7 +274,7 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / item ac
     // selected).
     const sections = [...root.children].filter((child) => child.tagName === "SECTION");
     expect(sections.map((section) => section.className)).toEqual([
-      "doorstop-project-actions",
+      "doorstop-project-actions ui-toolbar",
       "doorstop-viewer",
       "doorstop-status-bar",
     ]);
@@ -412,5 +414,61 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / item ac
     expect(body.shadowRoot?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
     expect(body.shadowRoot?.querySelector(".doorstop-last-run-status")?.textContent).toBe("ok");
     expect(body.shadowRoot?.querySelector(".doorstop-last-run-detail-link")).not.toBeNull();
+  });
+});
+
+// Plan plan-panel-chrome-alignment §1: the panel's own shadow root opts into
+// the host's shared UI bundle. The lifecycle mirrors pi-web's FilesPanel idiom
+// (register on connect, release on disconnect, release + re-register when the
+// property is swapped while connected) — a leaked registration would keep the
+// host's shared sheet adopted for a detached root.
+describe("DoorstopPanelBodyElement (host stylesheet integration)", () => {
+  function makeIntegration() {
+    const releases: Array<ReturnType<typeof vi.fn>> = [];
+    const registerRoot = vi.fn(() => {
+      const release = vi.fn();
+      releases.push(release);
+      return release;
+    });
+    return { integration: { registerRoot }, registerRoot, releases };
+  }
+
+  it("registers its shadow root with sharedUi on connect and releases on disconnect", async () => {
+    const { body } = await mountBody(() => Promise.resolve(makeTreeResult()));
+    const { integration, registerRoot, releases } = makeIntegration();
+
+    body.stylesheetIntegration = integration;
+    // The element is already connected: the setter registers immediately.
+    expect(registerRoot).toHaveBeenCalledTimes(1);
+    expect(registerRoot).toHaveBeenCalledWith(body.shadowRoot, { sharedUi: true });
+
+    body.remove();
+    expect(releases[0]).toHaveBeenCalledTimes(1);
+
+    // Reconnect registers again (the release is per connection).
+    document.body.append(body);
+    await flushMicro(body);
+    expect(registerRoot).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases the old root registration when the property is swapped", async () => {
+    const { body } = await mountBody(() => Promise.resolve(makeTreeResult()));
+    const first = makeIntegration();
+    const second = makeIntegration();
+
+    body.stylesheetIntegration = first.integration;
+    expect(first.registerRoot).toHaveBeenCalledTimes(1);
+
+    body.stylesheetIntegration = second.integration;
+    expect(first.releases[0]).toHaveBeenCalledTimes(1);
+    expect(second.registerRoot).toHaveBeenCalledTimes(1);
+
+    // Swapping to the SAME value is a no-op (no extra round-trip).
+    body.stylesheetIntegration = second.integration;
+    expect(second.registerRoot).toHaveBeenCalledTimes(1);
+
+    // Clearing the property releases the current registration.
+    body.stylesheetIntegration = undefined;
+    expect(second.releases[0]).toHaveBeenCalledTimes(1);
   });
 });

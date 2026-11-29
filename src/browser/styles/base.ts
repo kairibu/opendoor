@@ -15,7 +15,13 @@ export const baseStyles = css`
           font: 14px system-ui, sans-serif;
         }
 
-        button {
+        /* Plan plan-panel-chrome-alignment §1: the global reset applies only to
+           this plugin's own hand-rolled buttons. "button.ui-button" is the host
+           shared-UI control (adopted through "stylesheet-integration"): it must
+           keep the host's square, gapless toolbar look instead of inheriting
+           the rounded card below. Run-view/Git-view/Ask-menu controls carry no
+           "ui-button" class and are visually untouched. */
+        button:not(.ui-button) {
           display: inline-flex;
           align-items: center;
           gap: 5px;

@@ -1868,3 +1868,39 @@ describe("DoorstopPanelBodyElement (per-item git unstaging: row minus + detail-p
     expect(span()?.getAttribute("title")).toBe("git add reqs/REQ0002.yml");
   });
 });
+
+// Plan plan-panel-chrome-alignment §3: the action palette is the host's shared
+// toolbar. The four primary actions are a single gapless `.ui-toolbar-group` of
+// `ui-button` controls; the plugin-specific Link input and the Ask-agent menu
+// stay outside it and keep the plugin's own (rounded) control styling.
+describe("DoorstopPanelBodyElement (action palette: host shared-UI chrome)", () => {
+  it("opts the palette into .ui-toolbar and groups the ui-button actions, leaving Link/Ask plugin-styled", async () => {
+    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
+    await selectItemRow(body, controller, context, "REQ0002");
+    const root = body.shadowRoot;
+    if (root === null) throw new Error("shadow root");
+
+    const palette = root.querySelector(".doorstop-action-palette");
+    expect(palette).not.toBeNull();
+    expect(palette?.classList.contains("ui-toolbar")).toBe(true);
+    // The section keeps its ARIA grouping contract alongside the visual one.
+    expect(palette?.getAttribute("role")).toBe("group");
+
+    const group = palette?.querySelector(".ui-toolbar-group.doorstop-action-group");
+    expect(group).not.toBeNull();
+    for (const selector of [".doorstop-review", ".doorstop-clear"]) {
+      const button = group?.querySelector(selector);
+      expect(button).not.toBeNull();
+      expect(button?.classList.contains("ui-button")).toBe(true);
+    }
+
+    // Deliberately NOT part of the shared control group: the Link group's
+    // input/button and the Ask-agent menu toggle keep the plugin's styling.
+    for (const selector of [".doorstop-link", ".doorstop-menu-toggle"]) {
+      const button = palette?.querySelector(selector);
+      expect(button).not.toBeNull();
+      expect(button?.classList.contains("ui-button")).toBe(false);
+      expect(group?.querySelector(selector)).toBeNull();
+    }
+  });
+});

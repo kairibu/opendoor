@@ -25,6 +25,7 @@ import { renderProjectActions } from "./sections/project-actions.js";
 import { renderViewer, renderStateChip as renderStateChipTemplate } from "./sections/item-list.js";
 import { renderStatusBar } from "./sections/status-bar.js";
 import type { DoorstopMarkdownRenderer } from "./doorstop-markdown.js";
+import type { DoorstopStylesheetIntegration } from "./doorstop-styles.js";
 
 export const bodyElementTag = "pi-web-opendoor-panel-body";
 
@@ -42,6 +43,11 @@ export interface DoorstopPanelBodyElement extends LitElement {
    *  constructed element, where the detail pane keeps the escaped-text
    *  fallback. */
   markdownRenderer: DoorstopMarkdownRenderer | undefined;
+  /** Host `stylesheet-integration@1` capability for this element's own shadow
+   *  root (plan plan-panel-chrome-alignment §1). Set from `start()` through the
+   *  contributions holder; `undefined` only before that or on a directly
+   *  constructed element, which then simply gets no shared UI bundle. */
+  stylesheetIntegration: DoorstopStylesheetIntegration | undefined;
   result: DoorstopWorkspaceResult | undefined;
   loading: boolean;
   stale: boolean;
@@ -89,6 +95,29 @@ function defineDoorstopPanelBodyElement(): void {
 
       @property({ attribute: false })
       markdownRenderer: DoorstopMarkdownRenderer | undefined;
+
+      /** Host shared-UI stylesheet integration (plan plan-panel-chrome-alignment
+       *  §1). Getter/setter (the `pi-web-plugins/files/FilesPanel.ts:30–45,100`
+       *  idiom) rather than a plain field: the property can be swapped while the
+       *  element is connected (the host re-renders the panel contribution and
+       *  re-binds `.stylesheetIntegration`), so a swap must RELEASE the old root
+       *  registration and register again instead of leaking a stale one. */
+      private integration: DoorstopStylesheetIntegration | undefined;
+      private releaseStyles: (() => void) | undefined;
+
+      @property({ attribute: false })
+      get stylesheetIntegration(): DoorstopStylesheetIntegration | undefined {
+        return this.integration;
+      }
+      set stylesheetIntegration(value: DoorstopStylesheetIntegration | undefined) {
+        if (value === this.integration) return;
+        this.releaseStyles?.();
+        this.releaseStyles = undefined;
+        this.integration = value;
+        if (this.isConnected && this.renderRoot instanceof ShadowRoot) {
+          this.releaseStyles = value?.registerRoot(this.renderRoot, { sharedUi: true });
+        }
+      }
 
       @property({ attribute: false })
       result: DoorstopWorkspaceResult | undefined;
@@ -169,6 +198,13 @@ function defineDoorstopPanelBodyElement(): void {
 
       override connectedCallback(): void {
         super.connectedCallback();
+        // Plan plan-panel-chrome-alignment §1: register this element's shadow
+        // root for the host's shared UI bundle (`ui-button` / `ui-toolbar` /
+        // `ui-toolbar-group`). Idempotent per connection: the setter may already
+        // have registered when the property was bound before the first connect.
+        if (this.renderRoot instanceof ShadowRoot) {
+          this.releaseStyles ??= this.integration?.registerRoot(this.renderRoot, { sharedUi: true });
+        }
         // For the Ask-agent menu's outside-click/Escape dismissal.
         document.addEventListener("click", this.onDocumentClick);
         document.addEventListener("keydown", this.onDocumentKeydown);
@@ -180,6 +216,10 @@ function defineDoorstopPanelBodyElement(): void {
         super.disconnectedCallback();
         document.removeEventListener("click", this.onDocumentClick);
         document.removeEventListener("keydown", this.onDocumentKeydown);
+        // Release the shared-UI registration (the host requires register on
+        // connect / release on disconnect); a later reconnect registers again.
+        this.releaseStyles?.();
+        this.releaseStyles = undefined;
         // Discards late async writes until the workspace reconnects (§3.2).
         this.controller?.hostDisconnected();
       }

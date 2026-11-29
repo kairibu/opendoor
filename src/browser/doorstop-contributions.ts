@@ -57,6 +57,7 @@ import { readPanelNavigationQuery } from "./doorstop-panel-navigation.js";
 import { createDoorstopSessionLabel } from "./doorstop-session-labels.js";
 import { defineDoorstopPanelElements } from "./doorstop-panel-elements.js";
 import type { DoorstopMarkdownHolder } from "./doorstop-markdown.js";
+import type { DoorstopStylesheetHolder } from "./doorstop-styles.js";
 
 const DOORSTOP_PANEL_LOCAL_ID = "workspace.doorstop";
 
@@ -81,6 +82,12 @@ const DOORSTOP_LABEL_STATE_LIMIT = 8;
  * renderer (plan-piweb-1-202611-1 §2.1, decision D1 in doorstop-markdown.ts):
  * `start()` fills it after this factory has already run, and the panel render
  * below mirrors its current value onto the body element.
+ *
+ * `styles` is the matching late-bound holder for the host's
+ * `stylesheet-integration@1` capability (plan plan-panel-chrome-alignment §1,
+ * doorstop-styles.ts): the panel render mirrors its current value onto the
+ * body element, which registers its own shadow root for the host's shared UI
+ * bundle on connect.
  */
 // Every callback below takes a v5 context variant (pi-web 1.202610.8):
 // the same context shape it always read plus `catalog`/`backend` — neither
@@ -91,6 +98,7 @@ export function createOpendoorBrowserContributions(
   _html: HtmlTemplateTag,
   _svg: SvgTemplateTag,
   markdown: DoorstopMarkdownHolder,
+  styles: DoorstopStylesheetHolder,
 ): PluginContributionsV5 {
   const panelId = `${runtimePluginId}:${DOORSTOP_PANEL_LOCAL_ID}`;
   const registry = new DoorstopWorkspaceRegistry();
@@ -98,7 +106,7 @@ export function createOpendoorBrowserContributions(
   defineDoorstopPanelElements();
   return {
     actions: createDoorstopActions(panelId, registry),
-    workspacePanels: [createDoorstopPanel(registry, markdown)],
+    workspacePanels: [createDoorstopPanel(registry, markdown, styles)],
     workspaceLabels: [createDoorstopLabel(labelCache)],
     sessionLabels: [createDoorstopSessionLabel(runtimePluginId)],
   };
@@ -157,7 +165,7 @@ function createDoorstopActions(panelId: string, registry: DoorstopWorkspaceRegis
   ];
 }
 
-function createDoorstopPanel(registry: DoorstopWorkspaceRegistry, markdown: DoorstopMarkdownHolder): WorkspacePanelContributionV5 {
+function createDoorstopPanel(registry: DoorstopWorkspaceRegistry, markdown: DoorstopMarkdownHolder, styles: DoorstopStylesheetHolder): WorkspacePanelContributionV5 {
   return {
     id: DOORSTOP_PANEL_LOCAL_ID,
     title: "Requirements",
@@ -207,7 +215,7 @@ function createDoorstopPanel(registry: DoorstopWorkspaceRegistry, markdown: Door
     // (never loads, never renders); unknown paths and pre-first-load panels
     // return undefined (the host asks the next panel / serves Files).
     fileOpenQuery: (context, path) => registry.fileOpenQuery(context, path),
-    render: (context) => renderDoorstopPanel(registry, context, markdown),
+    render: (context) => renderDoorstopPanel(registry, context, markdown, styles),
   };
 }
 
@@ -226,6 +234,7 @@ function renderDoorstopPanel(
   registry: DoorstopWorkspaceRegistry,
   context: WorkspacePanelContextV5,
   markdown: DoorstopMarkdownHolder,
+  styles: DoorstopStylesheetHolder,
 ) {
   const controller = registry.for(context);
   // Plan Phase C step C2 — deep links: apply the contribution-scoped URL query
@@ -253,6 +262,7 @@ function renderDoorstopPanel(
       .controller=${controller}
       .context=${context}
       .markdownRenderer=${markdown.renderer}
+      .stylesheetIntegration=${styles.integration}
       .result=${controller.result}
       .loading=${controller.loading}
       .stale=${controller.stale}

@@ -2,17 +2,25 @@ import { css } from "lit";
 
 /** Project-actions (region 1) styles: the toolbar, the document/state/search
  *  filters row, the project-scoped git strip + commit controls and the
- *  Items/Findings view toggle. */
+ *  Items/Findings view toggle.
+ *
+ * Plan plan-panel-chrome-alignment §2: the toolbar/tab-strip chrome now comes
+ * from the host's shared UI bundle (`.ui-toolbar`, `.ui-toolbar-group`,
+ * `button.ui-button`), which this shadow root registers for in
+ * doorstop-styles.ts. Following the bundled Git plugin's local-delta approach
+ * (`pi-web-plugins/git/browser/git-panel.ts`), this fragment keeps ONLY the
+ * deltas Git also keeps: the muted 12px heading, the right-aligned trailing
+ * group and the selected-tab colours. The shared bundle supplies the flex row,
+ * the gapless 32px control sizing, the separators, the bottom rule and the
+ * hover states — restating them here would both duplicate the host and fight
+ * it in cascade order. */
 export const projectActionsStyles = css`
         /* --- project actions (region 1) --- */
         .doorstop-project-actions {
           flex: 0 0 auto;
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 8px;
-          padding: 8px;
-          border-bottom: 1px solid var(--pi-border-muted);
+          font-size: 12px;
+          color: var(--pi-muted);
+          overflow-x: auto;
         }
 
         /* --- list filters (above the item list, inside the viewer) --- */
@@ -30,6 +38,20 @@ export const projectActionsStyles = css`
           display: inline-flex;
           align-items: center;
           gap: 5px;
+          /* Matches git-panel.ts's ".git-toolbar > strong": the heading inherits
+             the toolbar's muted 12px (set on the section above) and only adds
+             its own inset and weight. */
+          padding-inline: 10px;
+          font-weight: 500;
+        }
+
+        /* The door icon is authored at 16px (doorstop-panel-icons.ts); at the
+           toolbar's 12px type size it would dominate the heading, so it is
+           scaled to the small-control size here rather than changing the shared
+           icon used elsewhere. */
+        .doorstop-title svg {
+          width: 14px;
+          height: 14px;
         }
 
         .doorstop-docs {
@@ -80,12 +102,17 @@ export const projectActionsStyles = css`
           background: var(--pi-danger);
         }
 
-        .doorstop-toolbar-actions {
-          display: flex;
-          flex-wrap: wrap;
+        .doorstop-project-actions .doorstop-toolbar-actions {
+          /* Git's ".git-toolbar-actions" delta. The local gap is the one
+             deliberate difference: this group mixes the stale/git-status
+             CHIPS (plain doorstop-* pills, not ui-buttons) with the icon-only
+             Refresh button, and the shared ".ui-toolbar-group { gap: 0 }"
+             would butt the pills flush against each other. The extra
+             ".doorstop-project-actions" ancestor raises the specificity above
+             the shared rule so the local gap wins regardless of sheet order. */
           align-items: center;
           gap: 6px;
-          margin-left: auto;
+          margin-inline-start: auto;
         }
 
         .doorstop-stale {
@@ -93,21 +120,28 @@ export const projectActionsStyles = css`
           border-radius: 999px;
           color: var(--pi-warning);
           padding: 1px 8px;
-          font-size: 13px;
+          font-size: 12px;
+          /* A chip, not a control: it keeps the plugin's own pill styling (no
+             ui-button), so it needs its own vertical centring in the 32px
+             shared toolbar row. */
+          align-self: center;
         }
 
         /* --- project-scoped git actions (plan-add-git-actions Phase D step 17) --- */
         .doorstop-git-status {
           /* The muted chip row: single line, ellipsis overflow at the row's
-             own cap (the toolbar row wraps, so the chip never squeezes the
+             own cap (the toolbar row scrolls, so the chip never squeezes the
              title). The strip is a button — click re-fetches. text-overflow
              lives on the inner .doorstop-git-status-text span, NOT here: it
              only applies to BLOCK containers, and the button is inline-flex
              (the anonymous text flex item would hard-clip at the 240px cap
              with no ellipsis). This rule keeps overflow: hidden as the clip
-             fallback and the chip's pill. */
+             fallback and the chip's pill. It deliberately carries no
+             "ui-button" class: this is a navigation/status pill, so it keeps
+             the plugin's rounded chip look inside the shared toolbar. */
           display: inline-flex;
           align-items: center;
+          align-self: center;
           max-width: 240px;
           overflow: hidden;
           white-space: nowrap;
@@ -116,7 +150,7 @@ export const projectActionsStyles = css`
           background: transparent;
           color: var(--pi-muted);
           padding: 2px 9px;
-          font-size: 13px;
+          font-size: 12px;
         }
 
         .doorstop-git-status-text {
@@ -154,34 +188,16 @@ export const projectActionsStyles = css`
           width: 170px;
         }
 
-        /* --- Items / Findings view toggle (spec §7.2) --- */
-        .doorstop-view-toggle {
-          display: inline-flex;
-          border: 1px solid var(--pi-border);
-          border-radius: 7px;
-          overflow: hidden;
-          flex: 0 0 auto;
-        }
-
-        .doorstop-view-tab {
-          display: inline-flex;
-          align-items: center;
-          gap: 5px;
-          border: 0;
-          border-radius: 0;
-          background: transparent;
-          color: var(--pi-muted);
-          padding: 3px 10px;
-          font-size: 13px;
-        }
-
-        .doorstop-view-tab + .doorstop-view-tab {
-          border-left: 1px solid var(--pi-border);
-        }
-
-        .doorstop-view-tab.is-selected {
-          background: var(--pi-selection-bg);
-          color: var(--pi-accent);
+        /* --- Items / Git / Run / Findings tab strip (spec §7.2) ---
+           The chrome comes from the shared bundle: the strip is a
+           ".ui-toolbar-group", each tab is "button.ui-button" (32px, gapless,
+           separators supplied by the host). Only the local delta remains:
+           the selected state (Git's "[aria-pressed="true"]" colours) and the
+           badges/dots below. No border, radius, padding or font-size rules
+           here — those would override the host's controls. */
+        .doorstop-project-actions .ui-button[aria-pressed="true"] {
+          background: var(--pi-surface-hover);
+          color: var(--pi-text);
         }
 
         /* --- informed tab badges/dots (plan-view-tabs D2) --- */

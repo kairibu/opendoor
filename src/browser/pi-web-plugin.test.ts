@@ -90,15 +90,19 @@ describe("bundled opendoor browser entry", () => {
 // Plan §2.1 (decision D1, reasoned in doorstop-markdown.ts): the plugin
 // DECLARES the host markdown-rendering capability, resolves it in `start()`,
 // and the panel wiring mirrors the resolved renderer onto the body element.
+// Plan plan-panel-chrome-alignment §1: it ALSO declares the host
+// stylesheet-integration capability (shared UI bundle), resolved the same way
+// and mirrored onto the body element's `.stylesheetIntegration`.
 describe("host markdown rendering (plan §2.1)", () => {
   it("declares pi-web/markdown-rendering@1 — the plugin's effective host floor", () => {
     const requirement = plugin.requires?.find(({ id }) => id === "markdown-rendering");
     if (requirement === undefined) throw new Error("Expected the markdown-rendering requirement");
     expect(requirement.pluginId).toBe("pi-web");
     expect(requirement.version).toBe(1);
-    // The requirement is exactly the plugin's whole requirement list: no
-    // other capability is declared, so nothing else can raise the floor.
-    expect(plugin.requires).toHaveLength(1);
+    // The requirement list is exactly the two capabilities the panel consumes:
+    // markdown rendering (raises the floor to 1.202611.1) and stylesheet
+    // integration (1.202610.5, so it does not raise it further).
+    expect(plugin.requires).toHaveLength(2);
 
     // parse() is the host-boundary guard: a mismatched capability value must
     // fail loudly at resolve time, never produce a render call on `undefined`.
@@ -108,11 +112,30 @@ describe("host markdown rendering (plan §2.1)", () => {
     expect(requirement.parse(renderer)).toBe(renderer);
   });
 
+  it("declares pi-web/stylesheet-integration@1 for the panel's shared UI bundle", () => {
+    const requirement = plugin.requires?.find(({ id }) => id === "stylesheet-integration");
+    if (requirement === undefined) throw new Error("Expected the stylesheet-integration requirement");
+    expect(requirement.pluginId).toBe("pi-web");
+    expect(requirement.version).toBe(1);
+    // Same host-boundary guard as markdown: only a real registerRoot/subscribe
+    // pair is accepted.
+    expect(() => requirement.parse(undefined)).toThrow(/stylesheet integration/i);
+    expect(() => requirement.parse({ registerRoot: "nope" })).toThrow(/stylesheet integration/i);
+    expect(() => requirement.parse({ registerRoot: () => () => undefined })).toThrow(/stylesheet integration/i);
+    const integration = { registerRoot: () => () => undefined, subscribe: () => () => undefined };
+    expect(requirement.parse(integration)).toBe(integration);
+  });
+
   it("resolves the renderer in start() and binds it onto the panel body element", async () => {
     const activation = await activatePlugin("opendoor");
-    const requirement = plugin.requires?.[0];
-    if (requirement === undefined) throw new Error("Expected the markdown-rendering requirement");
+    const markdownRequirement = plugin.requires?.find(({ id }) => id === "markdown-rendering");
+    const stylesRequirement = plugin.requires?.find(({ id }) => id === "stylesheet-integration");
+    if (markdownRequirement === undefined || stylesRequirement === undefined) {
+      throw new Error("Expected both requirements");
+    }
     const renderer = { render: () => html`<span></span>` };
+    const integration = { registerRoot: () => () => undefined, subscribe: () => () => undefined };
+    const resolved: unknown[] = [renderer, integration];
     const requested: string[] = [];
 
     expect(typeof activation.start).toBe("function");
@@ -121,19 +144,23 @@ describe("host markdown rendering (plan §2.1)", () => {
       capabilities: {
         resolve: <Value,>(capability: { id: string; parse: (value: unknown) => Value }) => {
           requested.push(capability.id);
-          return capability.parse(renderer);
+          const value = resolved.shift();
+          return capability.parse(value);
         },
       },
     });
-    expect(requested).toEqual(["markdown-rendering"]);
+    expect(requested).toEqual(["markdown-rendering", "stylesheet-integration"]);
 
-    // The panel render function closed over the holder BEFORE start(), so this
-    // proves the late binding: the render issued after start() carries the
-    // resolved renderer, which is what the detail pane's item body uses.
+    // The panel render function closed over the holders BEFORE start(), so
+    // this proves the late binding: the render issued after start() carries
+    // the resolved renderer (used by the detail pane's item body) and the
+    // resolved stylesheet integration (used by the body element's shadow-root
+    // registration).
     const panel = activation.contributions.workspacePanels?.[0];
     if (panel === undefined) throw new Error("Expected opendoor workspace panel");
     const template = panel.render(panelContext());
     expect(template.values).toContain(renderer);
+    expect(template.values).toContain(integration);
   });
 });
 

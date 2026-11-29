@@ -30,6 +30,14 @@
 // the rejected alternative, and the README/peerDependencies consequence are
 // documented once in doorstop-markdown.ts; `start()` below is the only place
 // the value can be obtained.
+//
+// DECISION (plan plan-panel-chrome-alignment §1): the plugin also DECLARES the
+// host's `stylesheet-integration@1` capability, so the panel's own shadow root
+// can opt into the host's shared UI bundle (`ui-button` / `ui-toolbar` /
+// `ui-toolbar-group`) — the look the bundled Git plugin uses. It is declared
+// for the same total-resolve reason as markdown above, and it does NOT raise
+// the floor: it first ships in pi-web 1.202610.5, below the existing 1.202611.1
+// markdown floor. See doorstop-styles.ts for the checked release history.
 // ---------------------------------------------------------------------------
 
 import type { PiWebPluginV5 } from "@jmfederico/pi-web/plugin-api";
@@ -38,6 +46,10 @@ import {
   createDoorstopMarkdownHolder,
   DOORSTOP_MARKDOWN_CAPABILITY,
 } from "./doorstop-markdown.js";
+import {
+  createDoorstopStylesheetHolder,
+  DOORSTOP_STYLESHEET_CAPABILITY,
+} from "./doorstop-styles.js";
 
 /** One holder per activation: `start()` (the only hook that can resolve
  *  capabilities) fills it after `activate()` has already built the panel
@@ -47,13 +59,15 @@ import {
 const plugin: PiWebPluginV5 = {
   apiVersion: 5,
   name: "Opendoor",
-  requires: [DOORSTOP_MARKDOWN_CAPABILITY],
+  requires: [DOORSTOP_MARKDOWN_CAPABILITY, DOORSTOP_STYLESHEET_CAPABILITY],
   activate: ({ runtimePluginId, html, svg }) => {
     const markdown = createDoorstopMarkdownHolder();
+    const styles = createDoorstopStylesheetHolder();
     return {
-      contributions: createOpendoorBrowserContributions(runtimePluginId, html, svg, markdown),
+      contributions: createOpendoorBrowserContributions(runtimePluginId, html, svg, markdown, styles),
       start: ({ capabilities }) => {
         markdown.renderer = capabilities.resolve(DOORSTOP_MARKDOWN_CAPABILITY);
+        styles.integration = capabilities.resolve(DOORSTOP_STYLESHEET_CAPABILITY);
       },
     };
   },

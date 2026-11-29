@@ -32,6 +32,20 @@ appears for any workspace whose root has a `.doorstop.yml`.
 
 Requires **pi-web 1.202611.1 or newer** (browser and server plugin API v5). 
 
+Two host capabilities are **declared** (a declared capability is resolved
+unconditionally, so it is also the effective host floor):
+
+- `markdown-rendering@1` — first shipped in pi-web **1.202611.1**, which is why
+  that version is the floor; it renders item text and allowlisted prose
+  attributes in the detail pane (`src/browser/doorstop-markdown.ts`).
+- `stylesheet-integration@1` — first shipped in pi-web **1.202610.5**, i.e.
+  *below* the markdown floor, so it does not raise it. The panel's shadow root
+  opts into the host's shared UI bundle (`button.ui-button`, `.ui-toolbar`,
+  `.ui-toolbar-group`) for the toolbar, the view tab strip and the item action
+  palette — the same chrome the bundled Git plugin uses
+  (`src/browser/doorstop-styles.ts`). Styling in that bundle is experimental in
+  pi-web: classes and appearance may change between host releases.
+
 One package (`opendoor-plugin`) ships the PI WEB plugin (both entries below) 
 and the Pi extension (`/opendoor-review`).
 
@@ -206,7 +220,10 @@ reload and back/forward restore it, and each tab carries an informed badge:
   (`⎇ <branch> · <n> staged · <n> dirty · ↑<ahead> ↓<behind>`, zero parts
   omitted; `no git` outside a repository; a `git status error` state on a failed
   fetch). The chip is navigation-only: clicking it opens the Git view, which owns
-  the state detail, the refresh affordances and the git controls.
+  the state detail, the refresh affordances and the git controls. The row uses the
+  host's shared UI chrome (the bundled Git plugin's gapless 32px toolbar and tab
+  buttons), so the heading is the muted 12px label and the active tab is marked by
+  background + text colour.
 - **Status bar** (bottom of every view, sized like the center-panel one): after a
   paired action it shows status (ok / failed / killed / error), the run title and
   duration (plus exit code / signal where they apply) on ONE line, and the panel

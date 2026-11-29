@@ -27,37 +27,25 @@ export const detailPaneStyles = css`
         }
 
         /* --- item action row (plan-view-tabs D5: the merged palette) ---
-           Under the detail head, above the item body: a wrapping row of
-           primary actions closed by a hairline rule. */
-        .doorstop-action-palette {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 8px;
-          padding: 0 0 10px;
-          border-bottom: 1px solid var(--pi-border-muted);
-        }
-
-        .doorstop-action-palette button {
-          min-height: 36px;
-          padding: 7px 9px;
-        }
-
-        /* The Ask-agent dropdown items keep their compact sizing: the rule
-           above has higher specificity (0,1,1) than the menu-item rule
-           (0,1,0), so without this override the popover rows would become
-           tall action buttons. The Link button inside the op group
-           deliberately keeps the action-row size — it is a primary action in
-           the row, not a menu row. */
-        .doorstop-action-palette .doorstop-menu-item {
-          min-height: auto;
-          padding: 5px 8px;
-        }
+           Under the detail head, above the item body: the host's shared
+           toolbar (plan plan-panel-chrome-alignment §3). ".ui-toolbar" supplies
+           the flex row, the 32px control sizing and the closing bottom rule,
+           so there is NO local rule for the palette itself — a local
+           display/gap/border would fight the host's control box, and an
+           overflow rule here would clip the Ask-agent dropdown that hangs out
+           of the row. The four primary actions are a ".ui-toolbar-group" of
+           "ui-button" controls; the Link input and the Ask-agent menu stay
+           outside the group and keep this plugin's own control styling, with
+           their own spacing because the shared group is gapless. */
 
         .doorstop-op {
           display: inline-flex;
           align-items: center;
+          align-self: center;
           gap: 4px;
+          /* Separated from the shared action group: the Link group is not part
+             of the host's gapless control group. */
+          margin-inline-start: 8px;
         }
 
         .doorstop-target-input {
@@ -65,12 +53,15 @@ export const detailPaneStyles = css`
         }
 
         .doorstop-op-error {
+          align-self: center;
           color: var(--pi-danger);
           font-size: 13px;
         }
 
         .doorstop-menu {
           position: relative;
+          align-self: center;
+          margin-inline-start: 8px;
         }
 
         /* The menu now hangs under the detail head (the row sits at the TOP of

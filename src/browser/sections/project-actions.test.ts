@@ -246,3 +246,48 @@ describe("DoorstopPanelBodyElement (view tab strip, plan-view-tabs Phase A D1/D2
     expect(runTab?.querySelector(".doorstop-view-tab-dot")?.getAttribute("title")).toBe("Last run: ok");
   });
 });
+
+// Plan plan-panel-chrome-alignment §2: the toolbar row and the view tab strip
+// use the host's shared UI chrome (the bundled Git plugin's pattern) — a
+// `.ui-toolbar` with `.ui-toolbar-group` children of `ui-button` controls, the
+// selection expressed by `aria-pressed` (plus the local colour override) rather
+// than a hand-drawn pill.
+describe("DoorstopPanelBodyElement (toolbar + tab strip: host shared-UI chrome)", () => {
+  it("marks the toolbar and its groups with the shared classes", async () => {
+    const { body } = await mountBody(() => Promise.resolve(makeTreeResult()));
+    const root = body.shadowRoot;
+    if (root === null) throw new Error("shadow root");
+
+    const toolbar = root.querySelector(".doorstop-project-actions");
+    expect(toolbar?.classList.contains("ui-toolbar")).toBe(true);
+    expect(toolbar?.querySelector(".doorstop-toolbar-actions")?.classList.contains("ui-toolbar-group")).toBe(true);
+    // The icon-only Refresh is a shared control now; the status chips are not.
+    expect(root.querySelector(".doorstop-refresh")?.classList.contains("ui-button")).toBe(true);
+    expect(root.querySelector(".doorstop-git-status")).toBeNull();
+  });
+
+  it("renders the tab strip as a ui-toolbar-group of ui-button tabs with aria-pressed state", async () => {
+    const { body } = await mountBody(() => Promise.resolve(makeTreeResult()));
+    const root = body.shadowRoot;
+    if (root === null) throw new Error("shadow root");
+
+    const strip = root.querySelector(".doorstop-view-toggle");
+    expect(strip?.classList.contains("ui-toolbar-group")).toBe(true);
+    // The visual pattern does not replace the ARIA tab contract.
+    expect(strip?.getAttribute("role")).toBe("tablist");
+
+    const tabs = [...root.querySelectorAll(".doorstop-view-tab")];
+    expect(tabs).toHaveLength(4);
+    for (const tab of tabs) {
+      expect(tab.classList.contains("ui-button")).toBe(true);
+      expect(tab.getAttribute("role")).toBe("tab");
+    }
+    const items = root.querySelector(".doorstop-view-items");
+    expect(items?.getAttribute("aria-selected")).toBe("true");
+    expect(items?.getAttribute("aria-pressed")).toBe("true");
+    expect(items?.classList.contains("is-selected")).toBe(true);
+    const git = root.querySelector(".doorstop-view-git");
+    expect(git?.getAttribute("aria-pressed")).toBe("false");
+    expect(git?.classList.contains("is-selected")).toBe(false);
+  });
+});
