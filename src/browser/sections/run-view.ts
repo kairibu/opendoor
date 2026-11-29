@@ -21,7 +21,7 @@
 import { html, type TemplateResult } from "lit";
 import { publishIconSvg, validateIconSvg } from "../doorstop-panel-icons.js";
 import type { DoorstopPanelSectionsApi } from "../doorstop-panel-section-host.js";
-import { doorstopPublishCommand, doorstopPublishTarget } from "../doorstop-panel-view-model.js";
+import { doorstopPublishTarget } from "../doorstop-panel-view-model.js";
 import { renderStatusBarBody } from "./status-bar.js";
 
 /**
@@ -63,7 +63,7 @@ export function renderRunView(host: DoorstopPanelSectionsApi): TemplateResult {
 }
 
 export function onValidateClick(host: DoorstopPanelSectionsApi): void {
-  host.runDoorstop("validate", "Doorstop: validate", { op: "validate" }, "doorstop", true);
+  host.runDoorstop({ op: "validate" }, "Doorstop: validate");
 }
 
 export function onPublishClick(host: DoorstopPanelSectionsApi): void {
@@ -79,11 +79,5 @@ export function onPublishClick(host: DoorstopPanelSectionsApi): void {
   } else {
     host.confirmSkipped = true;
   }
-  host.runDoorstop(
-    "publish",
-    "Doorstop: publish",
-    { op: "publish", target },
-    doorstopPublishCommand(host.result, target),
-    false,
-  );
+  host.runDoorstop({ op: "publish", target }, "Doorstop: publish");
 }

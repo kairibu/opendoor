@@ -13,21 +13,28 @@
 //   2. wires the panel contribution (render mirrors the controller's render
 //      inputs into the body element's properties — state flow documented in
 //      doorstop-panel-element.ts),
-//   3. wires the palette actions (view + refresh),
+//   3. wires the palette actions (view + refresh + validate),
 //   4. wires the informational workspace label (§7.4) with the documented
 //      async-cache idiom, and
 //   5. wires the session-list row label (relay
 //      `opendoor-session-metadata-labels`) that reopens the Requirements tab
 //      from a session row carrying public opendoor metadata.
 //
-// The validate / publish / review / clear / edit / link / unlink Doorstop
-// operations are deliberately NOT palette actions: they need the rendered
-// panel — either the workspace's paired server surface
-// (`context.peer.request`) or, unpaired, the panel terminal
-// (`context.terminal`), which only exists on the `WorkspacePanelContextV5` of
-// a rendered panel (the palette action callback context has neither). So they
-// stay as panel-toolbar/action-row buttons, dispatched by
-// doorstop-panel-element via the Phase D step 9 runDoorstop dispatcher.
+// The publish / review / clear / edit / link / unlink Doorstop operations are
+// deliberately NOT palette actions: they need the rendered panel — either the
+// workspace's paired server surface (`context.peer.request`) or, unpaired, the
+// panel terminal (`context.terminal`), which only exists on the
+// `WorkspacePanelContextV5` of a rendered panel (the palette action callback
+// context has neither) — and they all act on the panel's current selection.
+// They stay as panel-view/action-row buttons, dispatched through the
+// `runDoorstop` choke point.
+//
+// VALIDATE is the exception (plan-view-tabs D7): since that dispatch moved
+// into the workspace controller (which holds the panel's context handle), the
+// `workspace.doorstop-validate` palette action can run it without focusing
+// the panel — it reaches the SAME choke point through the registry's
+// selected-workspace controller, so the run-in-flight invariant holds across
+// both entry points.
 // ---------------------------------------------------------------------------
 
 import type {
@@ -45,7 +52,7 @@ import type {
 import { html, svg } from "lit";
 import type { DoorstopIndex } from "../doorstop-contract.js";
 import type { DoorstopWorkspaceResult } from "./doorstop-panel.js";
-import { DoorstopWorkspaceRegistry, loadDoorstopWorkspace } from "./doorstop-panel.js";
+import { DoorstopWorkspaceRegistry, doorstopWorkspaceKey, loadDoorstopWorkspace } from "./doorstop-panel.js";
 import { readPanelNavigationQuery } from "./doorstop-panel-navigation.js";
 import { createDoorstopSessionLabel } from "./doorstop-session-labels.js";
 import { defineDoorstopPanelElements } from "./doorstop-panel-elements.js";
@@ -90,14 +97,14 @@ export function createOpendoorBrowserContributions(
   const labelCache = new DoorstopLabelCache();
   defineDoorstopPanelElements();
   return {
-    actions: createDoorstopActions(panelId),
+    actions: createDoorstopActions(panelId, registry),
     workspacePanels: [createDoorstopPanel(registry, markdown)],
     workspaceLabels: [createDoorstopLabel(labelCache)],
     sessionLabels: [createDoorstopSessionLabel(runtimePluginId)],
   };
 }
 
-function createDoorstopActions(panelId: string): PluginActionV5[] {
+function createDoorstopActions(panelId: string, registry: DoorstopWorkspaceRegistry): PluginActionV5[] {
   return [
     {
       id: "view.doorstop",
@@ -125,6 +132,27 @@ function createDoorstopActions(panelId: string): PluginActionV5[] {
       // panel (context.refreshWorkspacePanels routes the panel's
       // onInvalidate → registry.invalidate).
       run: (context: PluginRuntimeContextV5) => { context.refreshWorkspacePanels(panelId); },
+    },
+    {
+      id: "workspace.doorstop-validate",
+      title: "Validate Requirements",
+      // NO shortcut (plan-view-tabs D7 / resolved open question 3): mod+shift+d
+      // is refresh-doorstop above and the map is crowded — a
+      // palette-reachable action claims no combo.
+      group: "Workspace",
+      // Run validation WITHOUT opening/focusing the panel (plan-view-tabs
+      // D7): dispatch goes straight to the workspace's controller, whose
+      // `runDoorstop` is the single choke point for both paths (paired peer
+      // request / unpaired terminal) — no rendered panel is involved. Gated
+      // on a controller existing for the selected workspace: a workspace
+      // whose Requirements panel never rendered has no controller, hence no
+      // target for the dispatch (and no load is started by a palette click).
+      enabled: (context: PluginRuntimeContextV5) => registry.hasControllerFor(context.state),
+      run: (context: PluginRuntimeContextV5) => {
+        registry
+          .forSelectedWorkspace(context.state)
+          ?.runDoorstop({ op: "validate" }, "Doorstop: validate");
+      },
     },
   ];
 }
@@ -387,5 +415,12 @@ function formatCounts(index: DoorstopIndex): string {
 }
 
 function doorstopLabelKey(context: WorkspaceLabelContextV5): string {
-  return JSON.stringify([context.machine.id, context.workspace.projectId, context.workspace.id]);
+  // The same identity triple as the panel registry's controller map — one
+  // derivation (doorstopWorkspaceKey), so the label cache and the controller
+  // cache can never disagree about which workspace is which.
+  return doorstopWorkspaceKey({
+    machineId: context.machine.id,
+    projectId: context.workspace.projectId,
+    workspaceId: context.workspace.id,
+  });
 }

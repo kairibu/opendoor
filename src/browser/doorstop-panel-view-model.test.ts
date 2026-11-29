@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import {
   documentStateDots,
   doorstopShowAdditionalAttribute,
+  doorstopTerminalCommand,
   filteredItems,
   itemTextRow,
   shownAttributeRows,
@@ -182,5 +183,49 @@ describe("itemTextRow (the dedicated second text row)", () => {
     expect(itemTextRow(makeItem({ text: "" }))).toBeUndefined();
     expect(itemTextRow(makeItem({ text: " " }))).toBeUndefined();
     expect(itemTextRow(makeItem({ text: "\n\t" }))).toBeUndefined();
+  });
+});
+
+// plan-view-tabs D7: the run dispatch moved into the controller, so the
+// TERMINAL-fallback command is derived from the request here instead of being
+// hand-written at each call site. The strings are byte-identical to the ones
+// the section handlers passed before the move (and the section tests still
+// assert them verbatim through the real dispatch).
+describe("doorstopTerminalCommand (the terminal fallback's command per request)", () => {
+  it("derives the bare CLI for validate", () => {
+    expect(doorstopTerminalCommand({ op: "validate" })).toBe("doorstop");
+  });
+
+  it("derives the publish command through the target-quoting builder", () => {
+    expect(doorstopTerminalCommand({ op: "publish", target: "docs/public" })).toBe(
+      "doorstop publish all docs/public",
+    );
+    // A non-inert target is single-quoted at the command boundary, exactly
+    // like doorstopPublishCommand's own callers.
+    expect(doorstopTerminalCommand({ op: "publish", target: "docs;rm -rf /" })).toBe(
+      "doorstop publish all 'docs;rm -rf /'",
+    );
+  });
+
+  it("derives the per-item ops in the CLI's own argv order", () => {
+    expect(doorstopTerminalCommand({ op: "review", uid: "REQ0001" })).toBe("doorstop review REQ0001");
+    expect(doorstopTerminalCommand({ op: "edit", uid: "REQ0001" })).toBe("doorstop edit REQ0001");
+    expect(doorstopTerminalCommand({ op: "link", uid: "REQ0002", target: "REQ0001" })).toBe(
+      "doorstop link REQ0002 REQ0001",
+    );
+    expect(doorstopTerminalCommand({ op: "unlink", uid: "REQ0002", target: "REQ0001" })).toBe(
+      "doorstop unlink REQ0002 REQ0001",
+    );
+    // The review→commit opt-in is a peer-only field: it never changes the
+    // terminal argv.
+    expect(doorstopTerminalCommand({ op: "review", uid: "REQ0001", commit: true })).toBe(
+      "doorstop review REQ0001",
+    );
+  });
+
+  it("lists every clear parent after the uid (the CLI's variadic form)", () => {
+    expect(doorstopTerminalCommand({ op: "clear", uid: "REQ0003", parents: ["REQ0001", "REQ0002"] })).toBe(
+      "doorstop clear REQ0003 REQ0001 REQ0002",
+    );
   });
 });

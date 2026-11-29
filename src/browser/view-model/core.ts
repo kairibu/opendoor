@@ -1,6 +1,7 @@
 /**
  * Shared view-model helpers: the element-local view type, the settings
- *  accessors, the publish command builder, the run/last-run predicates, the
+ *  accessors, the terminal command builder for run requests (publish target
+ *  quoting included), the run/last-run predicates, the
  *  per-item git-state vocabulary and the pure item/detail formatters. These are
  *  consumed by the coordinator or by more than one section (and the
  *  project-actions/detail-pane helpers live here too — this split has no
@@ -20,6 +21,7 @@ import {
   DOORSTOP_GIT_STATUS_FILES_MAX,
   type DoorstopGitStatusFile,
   type DoorstopGitStatusResponse,
+  type DoorstopRunRequest,
 } from "../../doorstop-backend-contract.js";
 import type { DoorstopLastRunView } from "../doorstop-panel-controller.js";
 import type { DoorstopWorkspaceResult } from "../doorstop-panel.js";
@@ -228,6 +230,42 @@ export function doorstopPublishCommand(
 ): string {
   const argument = PUBLISH_TARGET_SAFE_TOKEN.test(target) ? target : quoteShellArgument(target);
   return `doorstop publish all ${argument}`;
+}
+
+/**
+ * The TERMINAL-fallback command for one run request (plan-view-tabs D7): the
+ * unpaired path's shell command, derived from the request instead of passed
+ * in by each call site. This is what makes the controller's
+ * `runDoorstop(request, title)` the single dispatch surface for both paths —
+ * the palette's `workspace.doorstop-validate` action dispatches with no
+ * terminal command of its own.
+ *
+ * The strings are byte-identical to the ones the section handlers used to
+ * pass by hand (they are asserted verbatim in the section tests); the only
+ * quoting remains the publish target's, through
+ * {@link doorstopPublishCommand}. `uid`/`target` are interpolated raw — the
+ * same trust the hand-written call sites had: the Link/Unlink free-text guard
+ * (`isValidTargetUid`) and the model's item UIDs are the only producers, and
+ * the structured peer path re-validates server-side
+ * (`parseDoorstopRunRequest`). Do NOT relax those guards on the assumption
+ * this builder quotes; it does not.
+ */
+export function doorstopTerminalCommand(request: DoorstopRunRequest): string {
+  switch (request.op) {
+    case "validate":
+      return "doorstop";
+    case "publish":
+      return doorstopPublishCommand(undefined, request.target);
+    case "review":
+      return `doorstop review ${request.uid}`;
+    case "clear":
+      return `doorstop clear ${request.uid} ${request.parents.join(" ")}`;
+    case "edit":
+      return `doorstop edit ${request.uid}`;
+    case "link":
+    case "unlink":
+      return `doorstop ${request.op} ${request.uid} ${request.target}`;
+  }
 }
 
 /** An inert fallback when the index is missing an item's document config —

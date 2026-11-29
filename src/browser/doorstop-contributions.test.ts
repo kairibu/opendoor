@@ -25,6 +25,7 @@ import {
   type Mock,
 } from "vitest";
 import type {
+  PluginActionV5,
   PluginContributionsV5,
   Workspace,
   WorkspaceLabelContextV5,
@@ -32,15 +33,26 @@ import type {
   WorkspacePanelContextV5,
 } from "@jmfederico/pi-web/plugin-api";
 import type { DoorstopCounts } from "../doorstop-contract.js";
+import { DOORSTOP_RUN_OPERATION } from "../doorstop-backend-contract.js";
 import { buildDoorstopIndex } from "../doorstop-model.js";
 import type { DoorstopWorkspaceResult } from "./doorstop-panel.js";
 import { DEFAULT_OPENDOOR_SETTINGS } from "../doorstop-settings.js";
 import { loadDoorstopWorkspace } from "./doorstop-panel.js";
 import type { DoorstopWorkspaceController } from "./doorstop-panel-controller.js";
 import { createOpendoorBrowserContributions } from "./doorstop-contributions.js";
+import { makeRunResponse, opendoorProvider } from "./doorstop-panel-element-test-support.js";
 import { createDoorstopMarkdownHolder, type DoorstopMarkdownHolder } from "./doorstop-markdown.js";
 import { createFakeFiles, dirEntry, fileEntry, text, tree, type FakeWorkspaceFiles } from "../test-support.js";
-import { doorstopWorkspace, fakeCatalog, flushAll, makeDocument, makeWorkspace, navigationHarness, panelContext } from "../test-fixtures.js";
+import {
+  doorstopWorkspace,
+  fakeCatalog,
+  flushAll,
+  makeDocument,
+  makeWorkspace,
+  navigationHarness,
+  panelContext,
+  runtimeContext,
+} from "../test-fixtures.js";
 
 // The label cache's LRU bound (DOORSTOP_LABEL_STATE_LIMIT in
 // doorstop-contributions.ts, deliberately module-private); tests pin the
@@ -170,15 +182,21 @@ function bindingNames(template: TemplateResult): string[] {
 // --- contribution shape --------------------------------------------------------
 
 describe("createOpendoorBrowserContributions (contribution shape)", () => {
-  it("contributes the panel, both actions, and the status label with the reviewed ids/order", () => {
+  it("contributes the panel, the three actions, and the status label with the reviewed ids/order", () => {
     const contributions = createContributions();
     const panel = contributions.workspacePanels?.[0];
     if (panel === undefined) throw new Error("Expected opendoor panel contribution");
     requireLabel(contributions);
 
     // The action ids (unqualified local ids; qualification happens through
-    // the panel target, asserted in pi-web-plugin.test.ts).
-    expect(contributions.actions?.map(({ id }) => id)).toEqual(["view.doorstop", "workspace.refresh-doorstop"]);
+    // the panel target, asserted in pi-web-plugin.test.ts). The third one is
+    // plan-view-tabs D7's host validate action — the only run action that
+    // needs no rendered panel.
+    expect(contributions.actions?.map(({ id }) => id)).toEqual([
+      "view.doorstop",
+      "workspace.refresh-doorstop",
+      "workspace.doorstop-validate",
+    ]);
     // Exactly one panel, one workspace label, one session-row label —
     // nothing extra leaked into the host.
     expect(contributions.workspacePanels).toHaveLength(1);
@@ -485,6 +503,98 @@ describe("panel deep-link render wiring", () => {
     const readsAfter = fake.listCalls.length;
     panel.fileOpenQuery(context, "reqs/REQ0001.yml");
     expect(fake.listCalls.length).toBe(readsAfter);
+  });
+});
+
+// --- host validate action (plan-view-tabs D7) ----------------------------------------
+//
+// The palette action that runs validation WITHOUT focusing the panel: the run
+// dispatch lives on the workspace controller now, so the action reaches the
+// same choke point the Run view's button uses. These pin the declaration
+// (no shortcut, Workspace group), the enabled gate, and both dispatch paths
+// through the controller the PANEL RENDER registered.
+describe("workspace.doorstop-validate action (plan-view-tabs D7)", () => {
+  /** The action under test, guarded to be present. */
+  function requireValidateAction(contributions: PluginContributionsV5): PluginActionV5 {
+    const action = contributions.actions?.find(({ id }) => id === "workspace.doorstop-validate");
+    if (action === undefined) throw new Error("Expected the workspace.doorstop-validate action");
+    return action;
+  }
+
+  it("declares no shortcut, groups under Workspace, and needs a controller to be enabled", () => {
+    const action = requireValidateAction(createContributions());
+    // Plan-view-tabs D7 / resolved open question 3: palette-only.
+    expect(action.shortcut).toBeUndefined();
+    expect(action.title).toBe("Validate Requirements");
+    expect(action.group).toBe("Workspace");
+    if (action.enabled === undefined) throw new Error("Expected an enabled gate");
+
+    // No workspace selected, and a selected workspace whose panel never
+    // rendered (no controller) — both unavailable, and both a no-op run.
+    expect(action.enabled(runtimeContext({ state: {} }))).toBe(false);
+    expect(action.enabled(runtimeContext())).toBe(false);
+    expect(() => action.run(runtimeContext())).not.toThrow();
+  });
+
+  it("dispatches through the selected workspace's controller (terminal path, unpaired)", async () => {
+    const contributions = createContributions();
+    const panel = contributions.workspacePanels?.[0];
+    if (panel === undefined) throw new Error("Expected opendoor panel contribution");
+    const { context, runCommand } = panelContext({ fake: docFiles() });
+    const controller = panel.render(context).values[0] as DoorstopWorkspaceController | undefined;
+    if (controller === undefined) throw new Error("Expected the render to bind the controller");
+
+    const action = requireValidateAction(contributions);
+    if (action.enabled === undefined) throw new Error("Expected an enabled gate");
+    const runtime = runtimeContext();
+    expect(action.enabled(runtime)).toBe(true);
+
+    await action.run(runtime);
+    // The terminal command is DERIVED from the request inside the controller
+    // (the action passes no command of its own) — byte-identical to the Run
+    // view button's.
+    expect(runCommand).toHaveBeenCalledWith({
+      title: "Doorstop: validate",
+      command: "doorstop",
+      metadata: { "opendoor.op": "validate" },
+      open: true,
+    });
+    // The dispatch landed on the SAME controller the panel render mirrors, so
+    // the run's outcome reaches the panel's status bar without any navigation.
+    expect(controller.runInProgress).toBeUndefined();
+    expect(panel.render(context).values[0]).toBe(controller);
+  });
+
+  it("dispatches through the controller's peer path and honors the run-in-flight invariant", async () => {
+    const contributions = createContributions();
+    const panel = contributions.workspacePanels?.[0];
+    if (panel === undefined) throw new Error("Expected opendoor panel contribution");
+    const peer = vi.fn(() => Promise.resolve(makeRunResponse()));
+    const { context, runCommand } = panelContext({ fake: docFiles(), peer, provider: opendoorProvider });
+    const controller = panel.render(context).values[0] as DoorstopWorkspaceController | undefined;
+    if (controller === undefined) throw new Error("Expected the render to bind the controller");
+    const action = requireValidateAction(contributions);
+
+    // NOT awaited: the in-flight window is what these assertions observe.
+    const dispatched = action.run(runtimeContext());
+    expect(peer).toHaveBeenCalledWith(DOORSTOP_RUN_OPERATION, { op: "validate" });
+    // The paired path never touches the terminal.
+    expect(runCommand).not.toHaveBeenCalled();
+    // The dispatched run is the CONTROLLER's run: the in-flight marker is
+    // set synchronously, before the request resolves.
+    expect(controller.runInProgress).toBe("Doorstop: validate");
+
+    // A second palette dispatch while the first is in flight reaches the same
+    // choke point and is refused — no overlapping run, from any entry point.
+    void action.run(runtimeContext());
+    expect(peer).toHaveBeenCalledTimes(1);
+    await dispatched;
+
+    await flushAll();
+    expect(controller.runInProgress).toBeUndefined();
+    expect(controller.lastRun?.op).toBe("validate");
+    expect(controller.lastRun?.status).toBe("ok");
+    expect(controller.lastRun?.title).toBe("Doorstop: validate");
   });
 });
 

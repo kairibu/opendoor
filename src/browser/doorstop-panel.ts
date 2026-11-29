@@ -43,6 +43,7 @@
 
 import type {
   ContributionQueryValue,
+  PluginRuntimeState,
   WorkspaceInvalidation,
   WorkspacePanelContextV5,
 } from "@jmfederico/pi-web/plugin-api";
@@ -377,6 +378,30 @@ export class DoorstopWorkspaceRegistry {
     return controller;
   }
 
+  /**
+   * The controller for a runtime SELECTION, or undefined when that workspace
+   * has no controller (its panel never rendered, or it was LRU-evicted).
+   * Plan-view-tabs D7's palette lookup — deliberately a READ: it never
+   * creates a controller (a palette action must not start a load nobody
+   * renders) and never bumps the LRU tail (a palette click is not a render;
+   * bumping would distort eviction bookkeeping). The controller's `context`
+   * is the panel's last render handle, so a run dispatched from here sees
+   * the same `files`/`peer`/`terminal` snapshot a panel button would — the
+   * same already-accepted staleness window as `onInvalidate`.
+   */
+  forSelectedWorkspace(state: DoorstopSelectionState): DoorstopWorkspaceController | undefined {
+    const identity = selectedWorkspaceIdentity(state);
+    if (identity === undefined) return undefined;
+    return this.workspaces.get(doorstopWorkspaceKey(identity));
+  }
+
+  /** Does a controller exist for the runtime selection? The
+   *  `workspace.doorstop-validate` action's `enabled` gate (plan-view-tabs
+   *  D7): the action is offered exactly when its dispatch has a target. */
+  hasControllerFor(state: DoorstopSelectionState): boolean {
+    return this.forSelectedWorkspace(state) !== undefined;
+  }
+
   /** Panel invalidation: re-run discovery + load unconditionally for the
    *  connected workspace (paired or unpaired: the load job is browser-side, so there is no owned-workspace gate).
    *
@@ -478,6 +503,57 @@ class DoorstopPanelHost implements DoorstopWorkspaceHost {
   isConnected = false;
 }
 
+/**
+ * The identity triple a panel controller is keyed by: machine + project +
+ * workspace (the panel registry's map key, and the label cache's). Extracted
+ * so the palette action's selection lookup
+ * ({@link DoorstopWorkspaceRegistry.forSelectedWorkspace}) and the panel
+ * render path ({@link workspaceContextKey}) provably derive the SAME key —
+ * plan-view-tabs D7's shared-derivation requirement.
+ */
+export interface DoorstopWorkspaceIdentity {
+  machineId: string;
+  projectId: string;
+  workspaceId: string;
+}
+
+/** The registry key for one identity triple. The JSON-array shape is the
+ *  historical key (controller map, label cache, file-open index) — keep it
+ *  byte-identical. */
+export function doorstopWorkspaceKey(identity: DoorstopWorkspaceIdentity): string {
+  return JSON.stringify([identity.machineId, identity.projectId, identity.workspaceId]);
+}
+
+/** The selection a palette action context carries: the host's runtime state
+ *  (never a `WorkspacePanelContext` — a palette action has no rendered panel). */
+export type DoorstopSelectionState = Pick<PluginRuntimeState, "selectedMachine" | "selectedWorkspace">;
+
+/**
+ * The identity of a runtime SELECTION (plan-view-tabs D7; resolves the plan's
+ * open question 4). The selected `Workspace` snapshot carries `id` and
+ * `projectId` but NOT the machine, so the machine comes from
+ * `state.selectedMachine` — with the host's own default (`"local"` when no
+ * machine is selected, the same `machine.id` a panel context is built with),
+ * which keeps the derived key equal to {@link workspaceContextKey}'s for the
+ * workspace that is actually selected. Undefined when nothing is selected
+ * (the action is then disabled / no-ops).
+ */
+export function selectedWorkspaceIdentity(
+  state: DoorstopSelectionState,
+): DoorstopWorkspaceIdentity | undefined {
+  const workspace = state.selectedWorkspace;
+  if (workspace === undefined) return undefined;
+  return {
+    machineId: state.selectedMachine?.id ?? "local",
+    projectId: workspace.projectId,
+    workspaceId: workspace.id,
+  };
+}
+
 function workspaceContextKey(context: WorkspacePanelContextV5): string {
-  return JSON.stringify([context.machine.id, context.workspace.projectId, context.workspace.id]);
+  return doorstopWorkspaceKey({
+    machineId: context.machine.id,
+    projectId: context.workspace.projectId,
+    workspaceId: context.workspace.id,
+  });
 }

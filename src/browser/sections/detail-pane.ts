@@ -420,13 +420,7 @@ export function unlinkLink(host: DoorstopPanelSectionsApi, item: ItemRecord, tar
   // same early-out here as stageItem/unstageItem makes the in-flight
   // contract uniform across every detail-pane action.
   if (controller === undefined || controller.runInProgress !== undefined) return;
-  host.runDoorstop(
-    "unlink",
-    `Doorstop: unlink ${item.uid}`,
-    { op: "unlink", uid: item.uid, target },
-    `doorstop unlink ${item.uid} ${target}`,
-    false,
-  );
+  host.runDoorstop({ op: "unlink", uid: item.uid, target }, `Doorstop: unlink ${item.uid}`);
 }
 
 // --- item action row (plan-view-tabs D5) --------------------------------------
@@ -606,23 +600,14 @@ export function reviewItem(host: DoorstopPanelSectionsApi, item: ItemRecord): vo
   // reload window parse the request fine.
   const commit = doorstopCommitAfterReview(host.result);
   host.runDoorstop(
-    "review",
-    `Doorstop: review ${item.uid}`,
     commit ? { op: "review", uid: item.uid, commit: true } : { op: "review", uid: item.uid },
-    `doorstop review ${item.uid}`,
-    false,
+    `Doorstop: review ${item.uid}`,
   );
 }
 
 export function clearSuspects(host: DoorstopPanelSectionsApi, item: ItemRecord, suspectUids: readonly string[]): void {
   if (suspectUids.length === 0) return;
-  host.runDoorstop(
-    "clear",
-    "Doorstop: clear suspect links",
-    { op: "clear", uid: item.uid, parents: suspectUids },
-    `doorstop clear ${item.uid} ${suspectUids.join(" ")}`,
-    false,
-  );
+  host.runDoorstop({ op: "clear", uid: item.uid, parents: suspectUids }, "Doorstop: clear suspect links");
 }
 
 export function runTargetOp(host: DoorstopPanelSectionsApi, op: "link", inputRef: Ref<HTMLInputElement>, item: ItemRecord): void {
@@ -642,13 +627,7 @@ export function runTargetOp(host: DoorstopPanelSectionsApi, op: "link", inputRef
   }
   host.targetError = undefined;
   if (input !== undefined) input.value = "";
-  host.runDoorstop(
-    op,
-    `Doorstop: ${op} ${item.uid}`,
-    { op, uid: item.uid, target },
-    `doorstop ${op} ${item.uid} ${target}`,
-    false,
-  );
+  host.runDoorstop({ op, uid: item.uid, target }, `Doorstop: ${op} ${item.uid}`);
 }
 
 export function onTargetKeydown(host: DoorstopPanelSectionsApi, event: KeyboardEvent): void {

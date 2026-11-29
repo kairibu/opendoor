@@ -1936,3 +1936,80 @@ describe("loadDoorstopWorkspace (end-to-end over the fake files adapter)", () =>
 function fakeHost(): { host: DoorstopWorkspaceHost } {
   return { host: { isConnected: false } };
 }
+
+// --- selected-workspace controller lookup (plan-view-tabs D7) ------------------
+//
+// The palette action `workspace.doorstop-validate` dispatches through the
+// SELECTED workspace's controller instead of a rendered panel, so the registry
+// needs a read-only lookup by selection. These pin its semantics: same key
+// derivation as the render path, no controller creation, no LRU bump.
+describe("DoorstopWorkspaceRegistry (selected-workspace lookup, plan-view-tabs D7)", () => {
+  /** A runtime selection state for one panel context (the shape a palette
+   *  action callback carries). */
+  function selectionFor(context: WorkspacePanelContextV5) {
+    return { selectedMachine: context.machine, selectedWorkspace: context.workspace };
+  }
+
+  it("finds the controller the panel render registered for the selected workspace", () => {
+    const registry = new DoorstopWorkspaceRegistry();
+    const { context } = panelContext({ fake: createFakeFiles() });
+    // Before any render there is no controller — the lookup never creates one
+    // (a palette click must not start a load nobody renders).
+    expect(registry.hasControllerFor(selectionFor(context))).toBe(false);
+    expect(registry.forSelectedWorkspace(selectionFor(context))).toBeUndefined();
+
+    const controller = registry.for(context);
+    expect(registry.hasControllerFor(selectionFor(context))).toBe(true);
+    expect(registry.forSelectedWorkspace(selectionFor(context))).toBe(controller);
+
+    // Read-only: a lookup does not register anything either.
+    expect(registry.for(context)).toBe(controller);
+  });
+
+  it("derives the same key as the render path, machine included (the plan's open question 4)", () => {
+    const registry = new DoorstopWorkspaceRegistry();
+    const { context } = panelContext({ fake: createFakeFiles() });
+    const remote = { ...context, machine: { id: "remote-7", name: "remote", kind: "remote" as const } };
+    const controller = registry.for(remote);
+
+    // The selected Workspace snapshot carries no machine, so the machine comes
+    // from state.selectedMachine. A matching machine finds the controller; the
+    // default "local" machine (and no selection at all) does not.
+    expect(registry.forSelectedWorkspace({ selectedMachine: remote.machine, selectedWorkspace: remote.workspace })).toBe(
+      controller,
+    );
+    expect(registry.hasControllerFor({ selectedMachine: context.machine, selectedWorkspace: remote.workspace })).toBe(
+      false,
+    );
+    // No selection → no key → no target.
+    expect(registry.forSelectedWorkspace({})).toBeUndefined();
+    expect(registry.hasControllerFor({})).toBe(false);
+    // An unselected machine falls back to the host's own "local" default —
+    // exactly the machine id a local panel context is built with, so the
+    // selection lookup still finds the controller.
+    const local = new DoorstopWorkspaceRegistry();
+    const localController = local.for(context);
+    expect(local.forSelectedWorkspace({ selectedWorkspace: context.workspace })).toBe(localController);
+  });
+
+  it("a lookup does not bump the LRU (eviction order stays render-driven)", () => {
+    const registry = new DoorstopWorkspaceRegistry();
+    const contexts: WorkspacePanelContextV5[] = [];
+    for (let i = 0; i < DOORSTOP_WORKSPACE_STATE_LIMIT; i += 1) {
+      const { context } = panelContext({ fake: createFakeFiles(), workspace: makeWorkspace(`workspace-${String(i)}`) });
+      contexts.push(context);
+      registry.for(context);
+    }
+    const oldest = contexts[0];
+    if (oldest === undefined) throw new Error("Expected the first context");
+    // Reading the OLDEST workspace must not move it to the tail: the next
+    // render of a new workspace still evicts it (and not workspace-1).
+    expect(registry.forSelectedWorkspace(selectionFor(oldest))).toBeDefined();
+    const { context: fresh } = panelContext({ fake: createFakeFiles(), workspace: makeWorkspace("workspace-new") });
+    registry.for(fresh);
+    expect(registry.forSelectedWorkspace(selectionFor(oldest))).toBeUndefined();
+    const second = contexts[1];
+    if (second === undefined) throw new Error("Expected the second context");
+    expect(registry.forSelectedWorkspace(selectionFor(second))).toBeDefined();
+  });
+});

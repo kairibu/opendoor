@@ -81,11 +81,8 @@ export interface DoorstopPanelSectionsApi {
   stagePath(path: string): void;
   unstagePath(path: string): void;
   insertPrompt(text: string): void;
-  runDoorstop(
-    op: DoorstopRunRequest["op"],
-    title: string,
-    input: DoorstopRunRequest,
-    terminalCommand: string,
-    open: boolean,
-  ): void;
+  /** Dispatch one run request (plan-view-tabs D7: the controller owns the
+   *  dispatch; the terminal command and the open flag derive from the
+   *  request — see `DoorstopWorkspaceController.runDoorstop`). */
+  runDoorstop(request: DoorstopRunRequest, title: string): void;
 }

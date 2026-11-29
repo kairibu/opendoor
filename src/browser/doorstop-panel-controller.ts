@@ -5,7 +5,10 @@
 // — load result, loading/stale/error flags, document/state-filter selection,
 // the search string, the active view area (plan-view-tabs D1, deep-linked
 // through the `view` key), the last doorstop run's view record
-// (`lastRun`/`runInProgress`, plan Phase D step 8), and the project-scoped
+// (`lastRun`/`runInProgress`, plan Phase D step 8, plus the run DISPATCH
+// itself since plan-view-tabs D7 — the peer/terminal choke point
+// `runDoorstop`, which the palette's validate action reaches through the
+// registry), and the project-scoped
 // git state (the git-status strip view + stage/commit run dispatch,
 // plan-add-git-actions.md Phase C) — and pushes every connected state
 // mutation to the panel host via the CURRENT workspace context handle
@@ -30,7 +33,7 @@
 // ---------------------------------------------------------------------------
 
 import type { ReactiveController } from "lit";
-import type { JsonValue, WorkspacePanelContextV5 } from "@jmfederico/pi-web/plugin-api";
+import type { JsonValue, PluginPeer, WorkspacePanelContextV5 } from "@jmfederico/pi-web/plugin-api";
 import type { DoorstopDocumentConfig, DoorstopFiles, ItemRecord, ItemStateKey } from "../doorstop-contract.js";
 import { formatUnknownError, isItemStateKey } from "../doorstop-contract.js";
 import {
@@ -39,11 +42,14 @@ import {
   DOORSTOP_GIT_STAGE_OPERATION,
   DOORSTOP_GIT_STATUS_OPERATION,
   DOORSTOP_GIT_UNSTAGE_OPERATION,
+  DOORSTOP_RUN_OPERATION,
+  OPENDOOR_PLUGIN_ID,
   parseDoorstopBaselineResponse,
   parseDoorstopGitCommitResponse,
   parseDoorstopGitStageResponse,
   parseDoorstopGitStatusResponse,
   parseDoorstopGitUnstageResponse,
+  parseDoorstopRunResponse,
   type DoorstopBaselineCandidate,
   type DoorstopBaselineResponse,
   type DoorstopCommitOutcome,
@@ -64,7 +70,7 @@ import {
   DOORSTOP_NAV_VIEW,
   type PanelNavigationQuery,
 } from "./doorstop-panel-navigation.js";
-import { doorstopPanelViewFrom, type DoorstopPanelView } from "./view-model/core.js";
+import { doorstopPanelViewFrom, doorstopTerminalCommand, type DoorstopPanelView } from "./view-model/core.js";
 import type { DoorstopWorkspaceResult } from "./doorstop-panel.js";
 
 /**
@@ -707,6 +713,115 @@ export class DoorstopWorkspaceController implements ReactiveController {
       durationMs: 0,
       at: Date.now(),
     });
+  }
+
+  /**
+   * The single dispatch surface of every panel run action (plan-view-tabs
+   * D7 moved it here from the body element, so a PALETTE action can dispatch
+   * a run without a rendered panel — `workspace.doorstop-validate`):
+   *
+   *  - PEER path when the workspace is owned by the opendoor provider
+   *    with an active peer: the STRUCTURED `request` goes through
+   *    `context.peer.request("doorstop.run", …)` — argv is built
+   *    server-side, so the browser never shell-quotes on this path. A
+   *    rejected request commits `status: "error"` and does NOT
+   *    invalidate (the run wrote nothing to the workspace).
+   *  - TERMINAL fallback everywhere else: `handle.completed` resolves
+   *    when the run finishes, so the controller invalidates (rescans) on
+   *    completion — no polling.
+   *
+   * This is the SINGLE choke point for the run-in-flight invariant: any
+   * call site can never start a second overlapping run.
+   *
+   * `terminalCommand`/`open` are the TERMINAL path's parameters and default
+   * to the values derived from the request itself
+   * ({@link doorstopTerminalCommand}; only validate opens a terminal), so a
+   * caller that has nothing extra to say — the palette's validate action —
+   * passes just the request and the title. The section handlers still pass
+   * neither: their commands were folded into the derivation above.
+   */
+  runDoorstop(
+    request: DoorstopRunRequest,
+    title: string,
+    terminalCommand: string = doorstopTerminalCommand(request),
+    open: boolean = request.op === "validate",
+  ): void {
+    const context = this.context;
+    if (this.runInProgress !== undefined) return;
+    if (
+      context.peer?.request !== undefined &&
+      context.workspace.provider?.pluginId === OPENDOOR_PLUGIN_ID
+    ) {
+      void this.runDoorstopBackend(request, title, context.peer);
+      return;
+    }
+    const terminal = context.terminal;
+    if (terminal === undefined) return;
+    void terminal
+      .runCommand({ title, command: terminalCommand, metadata: { "opendoor.op": request.op }, open })
+      .then((handle) => {
+        void handle.completed
+          .then(() => { void this.invalidate(); })
+          .catch(() => { void this.invalidate(); });
+      })
+      .catch(() => { /* the terminal surfaces its own error */ });
+  }
+
+  private async runDoorstopBackend(
+    request: DoorstopRunRequest,
+    title: string,
+    peer: PluginPeer,
+  ): Promise<void> {
+    const op = request.op;
+    const call = peer.request;
+    // Unreachable through {@link runDoorstop}'s gate; kept so direct
+    // callers of this private method cannot dereference an
+    // openChannel-only peer.
+    if (call === undefined) return;
+    this.beginRun(title);
+    const startedAt = Date.now();
+    try {
+      const response = await call(DOORSTOP_RUN_OPERATION, request);
+      const parsed = parseDoorstopRunResponse(response);
+      const status =
+        parsed.signal !== null ? "killed" : parsed.exitCode === 0 ? "ok" : "failed";
+      this.commitRun({
+        // The server echoes the op it actually ran; render that echo
+        // rather than the requested `op` so a mismatch cannot be masked.
+        op: parsed.op,
+        title,
+        status,
+        exitCode: parsed.exitCode,
+        signal: parsed.signal,
+        stdout: parsed.stdout,
+        stderr: parsed.stderr,
+        stdoutTruncated: parsed.stdoutTruncated,
+        stderrTruncated: parsed.stderrTruncated,
+        durationMs: parsed.durationMs,
+        at: startedAt,
+        // Optional review→commit outcome, absent under the default.
+        ...(parsed.commit === undefined ? {} : { commit: parsed.commit }),
+      });
+      void this.invalidate();
+    } catch (error) {
+      // No response → no server duration; client-side wall time instead.
+      this.commitRun({
+        op,
+        title,
+        status: "error",
+        exitCode: null,
+        signal: null,
+        stdout: "",
+        stderr: "",
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        durationMs: Date.now() - startedAt,
+        at: startedAt,
+        errorMessage: formatUnknownError(error),
+      });
+    } finally {
+      this.endRun();
+    }
   }
 
   /** Run the Stage action (plan Phase C step 12): stage every Doorstop-managed

@@ -45,7 +45,12 @@ describe("bundled opendoor browser entry", () => {
     expect(typeof panel.onInvalidate).toBe("function");
     expect(typeof panel.render).toBe("function");
 
-    expect(contributions.actions?.map(({ id }) => id)).toEqual(["view.doorstop", "workspace.refresh-doorstop"]);
+    // view + refresh + plan-view-tabs D7's host validate action.
+    expect(contributions.actions?.map(({ id }) => id)).toEqual([
+      "view.doorstop",
+      "workspace.refresh-doorstop",
+      "workspace.doorstop-validate",
+    ]);
 
     // The informational status label contribution (feature spec §7.4).
     expect(label.id).toBe("doorstop-status");

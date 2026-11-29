@@ -1,14 +1,11 @@
-import type { WorkspacePanelContextV5, PluginPeer } from "@jmfederico/pi-web/plugin-api";
+import type { WorkspacePanelContextV5 } from "@jmfederico/pi-web/plugin-api";
 import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { createRef, type Ref } from "lit/directives/ref.js";
 import { property, state } from "lit/decorators.js";
 import { panelStyles } from "./doorstop-panel-styles.js";
 import type { ItemRecord, ItemStateKey } from "../doorstop-contract.js";
-import { formatUnknownError } from "../doorstop-contract.js";
 import {
   OPENDOOR_PLUGIN_ID,
-  DOORSTOP_RUN_OPERATION,
-  parseDoorstopRunResponse,
   type DoorstopGitStatusFile,
   type DoorstopGitStatusResponse,
   type DoorstopRunRequest,
@@ -388,108 +385,16 @@ function defineDoorstopPanelBodyElement(): void {
       }
 
       /**
-       * The single dispatch surface of every panel action, with TWO paths:
-       *
-       *  - PEER path when the workspace is owned by the opendoor provider
-       *    with an active peer: the STRUCTURED `input` goes through
-       *    `context.peer.request("doorstop.run", …)` — argv is built
-       *    server-side, so the browser never shell-quotes on this path. A
-       *    rejected request commits `status: "error"` and does NOT
-       *    invalidate (the run wrote nothing to the workspace).
-       *  - TERMINAL fallback everywhere else: `handle.completed` resolves
-       *    when the run finishes, so the panel invalidates (rescans) on
-       *    completion — no polling.
-       *
-       * This is the SINGLE choke point for the run-in-flight invariant: any
-       * call site can never start a second overlapping run.
+       * section-API: dispatch one run request — a one-line delegate to
+       * {@link DoorstopWorkspaceController.runDoorstop}, which has been the
+       * single dispatch choke point (peer path / terminal fallback, the
+       * run-in-flight invariant) since plan-view-tabs D7 moved it into the
+       * controller. The sections keep calling it through this host surface;
+       * `runInProgress` still mirrors onto the element for the disabled
+       * states.
        */
-      runDoorstop(
-        op: DoorstopRunRequest["op"],
-        title: string,
-        input: DoorstopRunRequest,
-        terminalCommand: string,
-        open: boolean,
-      ): void {
-        const context = this.context;
-        const controller = this.controller;
-        if (context === undefined || controller === undefined) return;
-        if (controller.runInProgress !== undefined) return;
-        if (
-          context.peer?.request !== undefined &&
-          context.workspace.provider?.pluginId === OPENDOOR_PLUGIN_ID
-        ) {
-          void this.runDoorstopBackend(op, title, input, context.peer);
-          return;
-        }
-        const terminal = context.terminal;
-        if (terminal === undefined) return;
-        void terminal
-          .runCommand({ title, command: terminalCommand, metadata: { "opendoor.op": op }, open })
-          .then((handle) => {
-            void handle.completed
-              .then(() => { void controller.invalidate(); })
-              .catch(() => { void controller.invalidate(); });
-          })
-          .catch(() => { /* the terminal surfaces its own error */ });
-      }
-
-      private async runDoorstopBackend(
-        op: DoorstopRunRequest["op"],
-        title: string,
-        input: DoorstopRunRequest,
-        peer: PluginPeer,
-      ): Promise<void> {
-        const controller = this.controller;
-        if (controller === undefined) return;
-        const request = peer.request;
-        // Unreachable through {@link runDoorstop}'s gate; kept so direct
-        // callers of this private method cannot dereference an
-        // openChannel-only peer.
-        if (request === undefined) return;
-        controller.beginRun(title);
-        const startedAt = Date.now();
-        try {
-          const response = await request(DOORSTOP_RUN_OPERATION, input);
-          const parsed = parseDoorstopRunResponse(response);
-          const status =
-            parsed.signal !== null ? "killed" : parsed.exitCode === 0 ? "ok" : "failed";
-          controller.commitRun({
-            // The server echoes the op it actually ran; render that echo
-            // rather than the requested `op` so a mismatch cannot be masked.
-            op: parsed.op,
-            title,
-            status,
-            exitCode: parsed.exitCode,
-            signal: parsed.signal,
-            stdout: parsed.stdout,
-            stderr: parsed.stderr,
-            stdoutTruncated: parsed.stdoutTruncated,
-            stderrTruncated: parsed.stderrTruncated,
-            durationMs: parsed.durationMs,
-            at: startedAt,
-            // Optional review→commit outcome, absent under the default.
-            ...(parsed.commit === undefined ? {} : { commit: parsed.commit }),
-          });
-          void controller.invalidate();
-        } catch (error) {
-          // No response → no server duration; client-side wall time instead.
-          controller.commitRun({
-            op,
-            title,
-            status: "error",
-            exitCode: null,
-            signal: null,
-            stdout: "",
-            stderr: "",
-            stdoutTruncated: false,
-            stderrTruncated: false,
-            durationMs: Date.now() - startedAt,
-            at: startedAt,
-            errorMessage: formatUnknownError(error),
-          });
-        } finally {
-          controller.endRun();
-        }
+      runDoorstop(request: DoorstopRunRequest, title: string): void {
+        this.controller?.runDoorstop(request, title);
       }
 
       /** section-API: the currently selected item, resolved against the
