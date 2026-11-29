@@ -29,6 +29,7 @@ import {
   type DoorstopPanelBodyElement,
 } from "./doorstop-panel-elements.js";
 import type { DoorstopMarkdownRenderer } from "./doorstop-markdown.js";
+import type { DoorstopStylesheetIntegration } from "./doorstop-styles.js";
 import {
   flushMicro,
   makeDocument,
@@ -249,6 +250,11 @@ export async function mountBody(
      *  assert the write MODE (push vs replace — plan-view-tabs D6's
      *  browse-vs-click distinction). */
     navigation?: PanelNavigationHarness;
+    /** Host `stylesheet-integration@1` capability to bind BEFORE the element is
+     *  appended — the order the real host (plugwire) uses, where properties are
+     *  bound before insertion. Omitted → the property is bound only after
+     *  connect (the older `body.stylesheetIntegration = ...` test shape). */
+    stylesheetIntegration?: DoorstopStylesheetIntegration;
   } = {},
 ): Promise<{ body: DoorstopPanelBodyElement; controller: DoorstopWorkspaceController; context: ReturnType<typeof panelContext>["context"] }> {
   defineDoorstopPanelElements();
@@ -256,6 +262,9 @@ export async function mountBody(
   const controller = new DoorstopWorkspaceController({ isConnected: false }, created.context, job);
   const body = document.createElement(bodyElementTag) as DoorstopPanelBodyElement;
   bindBody(body, controller, created.context, hook.markdownRenderer);
+  // Pre-connect binding (plan plan-panel-chrome-alignment §1): the setter must
+  // then store only, and `connectedCallback` performs the registration.
+  if (hook.stylesheetIntegration !== undefined) body.stylesheetIntegration = hook.stylesheetIntegration;
   document.body.append(body);
   await body.updateComplete;
   await settle();

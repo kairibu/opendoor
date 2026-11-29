@@ -451,6 +451,17 @@ describe("DoorstopPanelBodyElement (host stylesheet integration)", () => {
     expect(registerRoot).toHaveBeenCalledTimes(2);
   });
 
+  it("stores a pre-connect binding and registers it in connectedCallback", async () => {
+    // The real host (plugwire) binds properties BEFORE the element is
+    // appended: the setter must then store only, and `connectedCallback`
+    // must pick the registration up through its `releaseStyles ??= ...`.
+    const { integration, registerRoot } = makeIntegration();
+    const { body } = await mountBody(() => Promise.resolve(makeTreeResult()), { stylesheetIntegration: integration });
+
+    expect(registerRoot).toHaveBeenCalledTimes(1);
+    expect(registerRoot).toHaveBeenCalledWith(body.shadowRoot, { sharedUi: true });
+  });
+
   it("releases the old root registration when the property is swapped", async () => {
     const { body } = await mountBody(() => Promise.resolve(makeTreeResult()));
     const first = makeIntegration();

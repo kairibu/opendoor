@@ -23,6 +23,16 @@
 // button reset to `button:not(.ui-button)` so the two never fight over the same
 // element.
 //
+// EXPERIMENTAL API: the host describes shared-UI styling as EXPERIMENTAL — the
+// capability version (`stylesheet-integration@1`) describes the integration
+// interface, not a stable set of CSS classes or an unchanged appearance (see
+// pi-web `docs/plugins.md`, "Stylesheet integration", and the host commit that
+// introduces the bundle, "inject experimental shared UI styles"). The classes
+// this panel relies on (`ui-button`, `.selected`, `ui-toolbar`,
+// `ui-toolbar-group`) may change between pi-web releases, so a host upgrade can
+// need a matching styling pass here; the panel's own `doorstop-*` layout rules
+// stay in `styles/*.ts` and are unaffected.
+//
 // DECISION (see doorstop-markdown.ts for the full argument): the capability is
 // DECLARED in `requires`, because `PluginCapabilityResolver.resolve` is total —
 // there is no optional resolve, and an undeclared capability is rejected before

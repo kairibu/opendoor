@@ -101,7 +101,20 @@ function defineDoorstopPanelBodyElement(): void {
        *  idiom) rather than a plain field: the property can be swapped while the
        *  element is connected (the host re-renders the panel contribution and
        *  re-binds `.stylesheetIntegration`), so a swap must RELEASE the old root
-       *  registration and register again instead of leaking a stale one. */
+       *  registration and register again instead of leaking a stale one.
+       *
+       *  Why the hand-rolled lifecycle instead of the host's Lit convenience
+       *  `styles.createController(this, { sharedUi: true })` (pi-web
+       *  `docs/plugins.md`, "Stylesheet integration")? That controller captures
+       *  ONE integration at construction time — it is meant to be built in the
+       *  element's constructor from a capability the element class closes over
+       *  (the host's `definePanel(styles)` shape). This element class is
+       *  registered ONCE, globally (`defineCustomElementOnce`), before any
+       *  capability is resolved, and every instance receives the integration
+       *  later through the contributions property — late-bound and swappable.
+       *  The explicit register/release below is the same thing done by hand
+       *  (and mirrors the host's own FilesPanel element, which needs the same
+       *  late binding). */
       private integration: DoorstopStylesheetIntegration | undefined;
       private releaseStyles: (() => void) | undefined;
 

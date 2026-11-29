@@ -71,11 +71,17 @@ export function renderProjectActions(host: DoorstopPanelSectionsApi): TemplateRe
  * Plan plan-panel-chrome-alignment §2: the strip is a `.ui-toolbar-group` of
  * `ui-button` tabs, so the shared bundle owns the gapless 32px sizing, the
  * inter-button separators and the hover state. Selection is expressed the Git
- * plugin's way — background + font color through the shared
- * `[aria-pressed="true"]` rule (plus a local override in
- * `styles/project-actions.ts`), not a hand-drawn pill. The role=tab /
- * aria-selected semantics stay: the shared pattern is appearance only and does
- * not replace the ARIA tab contract.
+ * plugin's way — background + font color through the shared `.selected` rule
+ * (plus a local override in `styles/project-actions.ts`), not a hand-drawn
+ * pill. The role=tab / aria-selected semantics stay: the shared pattern is
+ * appearance only and does not replace the ARIA tab contract.
+ *
+ * The active-tab marker is the CLASS `selected`, not `aria-pressed`: WAI-ARIA's
+ * `tab` role does not support `aria-pressed` (it is a button-role state), so
+ * carrying it here would duplicate `aria-selected` for screen readers and trip
+ * axe's `aria-allowed-attr`. The host bundle styles `.ui-button.selected`
+ * identically to `[aria-pressed="true"]`, so the class is also what the
+ * shared chrome keys on.
  */
 export function renderViewToggle(host: DoorstopPanelSectionsApi): TemplateResult {
   const counts = viewTabCounts(host.result, host.gitStatusView, host.lastRun);
@@ -129,10 +135,9 @@ function renderViewTab(
         "doorstop-view-tab": true,
         "ui-button": true,
         [`doorstop-view-${view}`]: true,
-        "is-selected": selected,
+        "selected": selected,
       })}
       aria-selected=${selected ? "true" : "false"}
-      aria-pressed=${selected ? "true" : "false"}
       title=${title}
       @click=${() => { host.controller?.setView(view); }}
     >${VIEW_TAB_LABELS[view]}${badge}</button>

@@ -250,8 +250,9 @@ describe("DoorstopPanelBodyElement (view tab strip, plan-view-tabs Phase A D1/D2
 // Plan plan-panel-chrome-alignment §2: the toolbar row and the view tab strip
 // use the host's shared UI chrome (the bundled Git plugin's pattern) — a
 // `.ui-toolbar` with `.ui-toolbar-group` children of `ui-button` controls, the
-// selection expressed by `aria-pressed` (plus the local colour override) rather
-// than a hand-drawn pill.
+// selection expressed by the `selected` class (plus the local colour override)
+// rather than a hand-drawn pill.
+
 describe("DoorstopPanelBodyElement (toolbar + tab strip: host shared-UI chrome)", () => {
   it("marks the toolbar and its groups with the shared classes", async () => {
     const { body } = await mountBody(() => Promise.resolve(makeTreeResult()));
@@ -266,7 +267,7 @@ describe("DoorstopPanelBodyElement (toolbar + tab strip: host shared-UI chrome)"
     expect(root.querySelector(".doorstop-git-status")).toBeNull();
   });
 
-  it("renders the tab strip as a ui-toolbar-group of ui-button tabs with aria-pressed state", async () => {
+  it("renders the tab strip as a ui-toolbar-group of ui-button tabs with selected state", async () => {
     const { body } = await mountBody(() => Promise.resolve(makeTreeResult()));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
@@ -284,10 +285,14 @@ describe("DoorstopPanelBodyElement (toolbar + tab strip: host shared-UI chrome)"
     }
     const items = root.querySelector(".doorstop-view-items");
     expect(items?.getAttribute("aria-selected")).toBe("true");
-    expect(items?.getAttribute("aria-pressed")).toBe("true");
-    expect(items?.classList.contains("is-selected")).toBe(true);
+    // Selection is the shared bundle's `.selected` class; `aria-pressed` is NOT
+    // carried on role="tab" (aria-allowed-attr: the tab role's own state is
+    // aria-selected).
+    expect(items?.classList.contains("selected")).toBe(true);
+    expect(items?.hasAttribute("aria-pressed")).toBe(false);
     const git = root.querySelector(".doorstop-view-git");
-    expect(git?.getAttribute("aria-pressed")).toBe("false");
-    expect(git?.classList.contains("is-selected")).toBe(false);
+    expect(git?.getAttribute("aria-selected")).toBe("false");
+    expect(git?.classList.contains("selected")).toBe(false);
+    expect(git?.hasAttribute("aria-pressed")).toBe(false);
   });
 });

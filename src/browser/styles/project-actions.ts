@@ -10,10 +10,10 @@ import { css } from "lit";
  * doorstop-styles.ts. Following the bundled Git plugin's local-delta approach
  * (`pi-web-plugins/git/browser/git-panel.ts`), this fragment keeps ONLY the
  * deltas Git also keeps: the muted 12px heading, the right-aligned trailing
- * group and the selected-tab colours. The shared bundle supplies the flex row,
- * the gapless 32px control sizing, the separators, the bottom rule and the
- * hover states — restating them here would both duplicate the host and fight
- * it in cascade order. */
+ * group, the single-line controls and the selected-tab colours. The shared
+ * bundle supplies the flex row, the gapless 32px control sizing, the
+ * separators, the bottom rule and the hover states — restating them here would
+ * both duplicate the host and fight it in cascade order. */
 export const projectActionsStyles = css`
         /* --- project actions (region 1) --- */
         .doorstop-project-actions {
@@ -188,14 +188,29 @@ export const projectActionsStyles = css`
           width: 170px;
         }
 
+        /* Git's ".git-toolbar .ui-button { white-space: nowrap }" delta
+           (git-panel.ts): the toolbar scrolls horizontally (overflow-x: auto
+           on the section above) instead of wrapping, so a narrow panel must
+           not break e.g. "Doorstop" + its badge onto two lines inside a 32px
+           control. */
+        .doorstop-project-actions .ui-button {
+          white-space: nowrap;
+        }
+
         /* --- Items / Git / Run / Findings tab strip (spec §7.2) ---
            The chrome comes from the shared bundle: the strip is a
            ".ui-toolbar-group", each tab is "button.ui-button" (32px, gapless,
            separators supplied by the host). Only the local delta remains:
-           the selected state (Git's "[aria-pressed="true"]" colours) and the
+           the selected state (Git's surface-hover colours) and the
            badges/dots below. No border, radius, padding or font-size rules
-           here — those would override the host's controls. */
-        .doorstop-project-actions .ui-button[aria-pressed="true"] {
+           here — those would override the host's controls.
+
+           Keyed on the ".selected" CLASS, not on aria-pressed: the host bundle
+           styles both identically, but these tabs carry role="tab", where
+           aria-pressed is not an allowed state (aria-selected is the tab's own
+           contract). Same 0,3,0 specificity as Git's rule, so it still beats
+           the bundle's 0,2,0. */
+        .doorstop-project-actions .ui-button.selected {
           background: var(--pi-surface-hover);
           color: var(--pi-text);
         }
