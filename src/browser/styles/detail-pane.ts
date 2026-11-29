@@ -38,6 +38,20 @@ export const detailPaneStyles = css`
            outside the group and keep this plugin's own control styling, with
            their own spacing because the shared group is gapless. */
 
+        .doorstop-detail .doorstop-action-palette {
+          /* Bleed through the pane's horizontal padding so the shared
+             toolbar's closing bottom rule runs the FULL width of the pane
+             and meets the chat divider at the right edge. The negative top
+             margin closes the grid gap above the palette (grid gaps do not
+             collapse), so the band reads head-rule → palette → palette-rule
+             with no interruption. */
+          margin: -10px -12px 0;
+        }
+        .doorstop-detail .doorstop-action-palette + * {
+          /* Close the grid gap AFTER the palette for the same reason. */
+          margin-top: -10px;
+        }
+
         .doorstop-op {
           display: inline-flex;
           align-items: center;
