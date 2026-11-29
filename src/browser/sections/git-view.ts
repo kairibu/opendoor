@@ -4,6 +4,10 @@
  * D3) — the same gates the toolbar chip reads, degraded honestly, plus the
  * per-file stage/unstage rows over the status response's `files` list.
  *
+ * Phase A: the Git view ships without Stage-all / commit controls (they
+ * stayed in the toolbar). Phase B1: Stage-all, commit input + Commit, and
+ * inline error move here, rendered when the view is ready and not truncated.
+ *
  * Free render functions and handlers.  All state lives in the coordinator
  * (`../doorstop-panel-element.ts`), whose surface this module sees through the
  * narrow `DoorstopPanelSectionsApi` interface (type-only import, so the runtime
@@ -11,8 +15,10 @@
  */
 
 import { html, nothing, type TemplateResult } from "lit";
-import { refreshIconSvg, gitStageIconSvg, gitUnstageIconSvg } from "../doorstop-panel-icons.js";
+import { ref } from "lit/directives/ref.js";
+import { refreshIconSvg, gitStageIconSvg, gitUnstageIconSvg, gitCommitIconSvg } from "../doorstop-panel-icons.js";
 import type { DoorstopPanelSectionsApi } from "../doorstop-panel-section-host.js";
+import { doorstopPaths } from "../doorstop-panel-controller.js";
 import type { DoorstopGitStatusFile } from "../../doorstop-backend-contract.js";
 import {
   gitStatusFilesTruncated,
@@ -92,6 +98,7 @@ export function renderGitView(host: DoorstopPanelSectionsApi): TemplateResult {
           : html`<div class="doorstop-git-files" role="list" aria-label="Changed Doorstop-managed files">
               ${response.files.map((file) => renderGitFileRow(host, file))}
             </div>`}
+      ${renderGitViewActions(host)}
     </section>
   `;
 }
@@ -137,3 +144,121 @@ function renderGitFileRow(host: DoorstopPanelSectionsApi, file: DoorstopGitStatu
     </div>
   `;
 }
+
+/**
+ * The git view's action controls (Stage all, commit input + Commit, inline
+ * error) — moved from the toolbar in Phase B1 (plan-view-tabs B1). Renders
+ * only when the backend is active; the per-file list above or the clean note
+ * provides the file context.
+ *
+ * The commit INPUT is disabled while a run is in flight (like the buttons) so
+ * a typed-but-never-submitted message cannot be lost when the run's
+ * invalidate lands mid-typing.
+ */
+export function renderGitViewActions(host: DoorstopPanelSectionsApi): TemplateResult | typeof nothing {
+  if (!host.backendActive()) return nothing;
+  const hasDocuments = (host.result?.index.documents.length ?? 0) > 0;
+  return html`
+    <div class="doorstop-git-view-actions">
+      <button
+        type="button"
+        class="doorstop-git-stage"
+        title="Stage all Doorstop-managed files (requirements, documents, configs)"
+        ?disabled=${host.runInProgress !== undefined || !hasDocuments}
+        @click=${() => onGitStageClick(host)}
+      >${gitStageIconSvg}Stage all</button>
+      <div class="doorstop-git-commit">
+        <input
+          type="text"
+          class="doorstop-git-commit-input"
+          placeholder="Commit message"
+          aria-label="Git commit message"
+          ?disabled=${host.runInProgress !== undefined}
+          ${ref(host.gitCommitInputRef)}
+          @input=${(event: Event) => onGitCommitInput(host, event)}
+          @keydown=${(event: Event) => onGitCommitKeydown(host, event as KeyboardEvent)}
+        />
+        <button
+          type="button"
+          class="doorstop-git-commit-button"
+          title="Commit the staged index with this message"
+          ?disabled=${host.runInProgress !== undefined || host.gitCommitMessage.trim() === ""}
+          @click=${() => onGitCommitClick(host)}
+        >${gitCommitIconSvg}Commit</button>
+        ${host.gitActionError === undefined ? nothing : html`<span class="doorstop-op-error" role="alert">${host.gitActionError}</span>`}
+      </div>
+    </div>
+  `;
+}
+
+export function onGitStageClick(host: DoorstopPanelSectionsApi): void {
+  // The button's disabled state covers pointer clicks; this guard
+  // covers every call path. An empty path list is DEFENSIVE only (the
+  // button is disabled without documents) — surfaced as an inline
+  // error, never a silent return.
+  const controller = host.controller;
+  if (controller === undefined) return;
+  if (controller.runInProgress !== undefined) return;
+  const result = host.result;
+  if (result === undefined) {
+    host.gitActionError = "The workspace is not loaded — refresh first";
+    return;
+  }
+  const paths = doorstopPaths(result);
+  if (paths.length === 0) {
+    host.gitActionError = "Nothing to stage — the workspace has no Doorstop-managed files";
+    return;
+  }
+  host.gitActionError = undefined;
+  void controller.runGitStage(paths);
+}
+
+export function onGitCommitInput(host: DoorstopPanelSectionsApi, event: Event): void {
+  host.gitCommitMessage = (event.target as HTMLInputElement).value;
+}
+
+export function onGitCommitClick(host: DoorstopPanelSectionsApi): void {
+  gitCommitSubmit(host);
+}
+
+export function onGitCommitKeydown(host: DoorstopPanelSectionsApi, event: KeyboardEvent): void {
+  const input = host.gitCommitInputRef.value;
+  if (input === undefined) return;
+  if (event.key === "Enter") {
+    event.preventDefault();
+    gitCommitSubmit(host);
+  } else if (event.key === "Escape") {
+    input.value = "";
+    host.gitCommitMessage = "";
+    host.gitActionError = undefined;
+  }
+}
+
+/**
+ * The browser must never send an empty commit message: the server
+ * rejects it, and git with an empty `-m` would hang the exec until the
+ * deadline. The input is cleared only on SUCCESS so a `failed` commit
+ * (hook stderr, missing identity) keeps the message for a corrected
+ * retry.
+ */
+export function gitCommitSubmit(host: DoorstopPanelSectionsApi): void {
+  const controller = host.controller;
+  if (controller === undefined) return;
+  if (controller.runInProgress !== undefined) return;
+  const input = host.gitCommitInputRef.value;
+  const message = input?.value.trim() ?? "";
+  if (message === "") {
+    host.gitActionError = "Enter a commit message";
+    input?.focus();
+    return;
+  }
+  host.gitActionError = undefined;
+  void controller.runGitCommit(message).then(() => {
+    const lastRun = controller.lastRun;
+    if (lastRun?.op === "git-commit" && lastRun.status === "ok" && input !== undefined) {
+      input.value = "";
+      host.gitCommitMessage = "";
+    }
+  });
+}
+
