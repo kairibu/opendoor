@@ -48,6 +48,11 @@ export const detailPaneStyles = css`
            shared group is gapless. */
 
         .doorstop-detail .doorstop-action-palette {
+          /* Right-align the whole action set (Approve/Clear/Stage/Unstage,
+             Link and Ask) inside the full-width palette row. The row itself
+             still spans the pane so both horizontal rules meet the chat
+             divider; only the controls move to the right edge. */
+          justify-content: flex-end;
           /* Bleed through the pane's horizontal padding so the shared
              toolbar's closing bottom rule runs the FULL width of the pane
              and meets the chat divider at the right edge. The negative top
