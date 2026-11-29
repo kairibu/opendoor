@@ -33,8 +33,7 @@ afterEach(resetElementTestEnvironment);
 
 /** The element-local `confirmSkipped` state the narrow section interface does
  *  not expose — tests reach the class field directly, exactly as the
- *  element's own handlers do (the item-action-palette suite's BodyShell
- *  idiom). */
+ *  element's own handlers do (the detail-pane suite's BodyShell idiom). */
 interface BodyShell {
   confirmSkipped: boolean;
 }

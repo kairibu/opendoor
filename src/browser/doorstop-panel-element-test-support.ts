@@ -37,6 +37,7 @@ import {
   makeTreeResult,
   panelContext,
   settle,
+  type PanelNavigationHarness,
 } from "../test-fixtures.js";
 
 /** Provider metadata variants for the dispatch tests: the opendoor provider
@@ -242,6 +243,12 @@ export async function mountBody(
      *  the detail pane's escaped-text fallback, which is what every other
      *  mount exercises. */
     markdownRenderer?: DoorstopMarkdownRenderer;
+    /** Deep-link navigation harness (plan Phase C step C2). Omitted → the
+     *  context has no navigation at all (the older-host shape); supplied →
+     *  `navigation.setCalls` records every controller write, so a test can
+     *  assert the write MODE (push vs replace — plan-view-tabs D6's
+     *  browse-vs-click distinction). */
+    navigation?: PanelNavigationHarness;
   } = {},
 ): Promise<{ body: DoorstopPanelBodyElement; controller: DoorstopWorkspaceController; context: ReturnType<typeof panelContext>["context"] }> {
   defineDoorstopPanelElements();

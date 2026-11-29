@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { computeItemStamp } from "../../doorstop-state.js";
 import { loadDoorstopWorkspace } from "../doorstop-panel.js";
-import { DOORSTOP_GIT_STATUS_OPERATION } from "../../doorstop-backend-contract.js";
+import { DOORSTOP_GIT_STAGE_OPERATION, DOORSTOP_GIT_STATUS_OPERATION, DOORSTOP_GIT_UNSTAGE_OPERATION } from "../../doorstop-backend-contract.js";
 import {
   EMPTY_WORKSPACE_MESSAGE,
   FINDINGS_EMPTY_HINT,
@@ -27,6 +27,7 @@ import {
   makeItem,
   makeResult,
   makeTreeResult,
+  navigationHarness,
   settle,
 } from "../../test-fixtures.js";
 import { composeSetupCommand } from "../doorstop-prompts.js";
@@ -34,6 +35,7 @@ import {
   mountBody,
   mountGitBody,
   bindBody,
+  selectItemRow,
   openView,
   makeGitStatusResponse,
   makeRunResponse,
@@ -717,5 +719,149 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
       metadata: { "opendoor.op": "validate" },
       open: true,
     });
+  });
+});
+
+describe("DoorstopPanelBodyElement (item list keyboard model: listbox + roving tabindex, plan-view-tabs D6)", () => {
+  /** The rendered rows, in level order. */
+  function itemRows(root: ShadowRoot | null): HTMLElement[] {
+    return [...(root?.querySelectorAll<HTMLElement>(".doorstop-item-row") ?? [])];
+  }
+
+  /** Press one key on a row (the keydown bubbles to the container handler). */
+  function press(row: HTMLElement, key: string): void {
+    row.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  }
+
+  it("is a listbox of options with aria-selected and exactly one roving tab stop", async () => {
+    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
+    const root = body.shadowRoot;
+    if (root === null) throw new Error("shadow root");
+
+    const list = root.querySelector(".doorstop-items");
+    expect(list?.getAttribute("role")).toBe("listbox");
+    expect(list?.getAttribute("aria-label")).toBe("Doorstop items");
+
+    const initial = itemRows(root);
+    expect(initial).toHaveLength(4);
+    expect(initial.map((row) => row.getAttribute("role"))).toEqual(["option", "option", "option", "option"]);
+    // Nothing selected yet: the FIRST row is the single tab stop.
+    expect(initial.map((row) => row.getAttribute("tabindex"))).toEqual(["0", "-1", "-1", "-1"]);
+    expect(initial.map((row) => row.getAttribute("aria-selected"))).toEqual(["false", "false", "false", "false"]);
+
+    // A click selection moves both the tab stop and aria-selected.
+    await selectItemRow(body, controller, context, "TST001");
+    const afterClick = itemRows(root);
+    const selected = afterClick.find((row) => row.dataset["uid"] === "TST001");
+    if (selected === undefined) throw new Error("TST001 row");
+    expect(selected.getAttribute("aria-selected")).toBe("true");
+    expect(selected.getAttribute("tabindex")).toBe("0");
+    expect(afterClick.filter((row) => row.getAttribute("tabindex") === "0")).toEqual([selected]);
+    expect(afterClick.filter((row) => row.getAttribute("aria-selected") === "true")).toEqual([selected]);
+  });
+
+  it("arrow keys move the selection AND the focus with a REPLACE navigation write; Home/End jump and clamp", async () => {
+    const navigation = navigationHarness();
+    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()), { navigation });
+    const root = body.shadowRoot;
+    if (root === null) throw new Error("shadow root");
+    const [first, second, , last] = itemRows(root);
+    if (first === undefined || second === undefined || last === undefined) throw new Error("rows");
+
+    // ↓ from the first row selects the second and moves the focus there.
+    first.focus();
+    press(first, "ArrowDown");
+    expect(controller.selectedUid).toBe(second.dataset["uid"]);
+    expect(navigation.setCalls).toEqual([
+      { key: "uid", value: second.dataset["uid"], replace: true },
+      { key: "file", value: undefined, replace: true },
+    ]);
+    bindBody(body, controller, context);
+    await flushMicro(body);
+    expect(root.activeElement).toBe(second);
+    expect(second.getAttribute("aria-selected")).toBe("true");
+    expect(second.getAttribute("tabindex")).toBe("0");
+    expect(first.getAttribute("aria-selected")).toBe("false");
+    expect(first.getAttribute("tabindex")).toBe("-1");
+
+    // ↑ back to the first; ↑ again CLAMPS (still one replace write, no push).
+    navigation.setCalls.length = 0;
+    press(second, "ArrowUp");
+    expect(controller.selectedUid).toBe(first.dataset["uid"]);
+    bindBody(body, controller, context);
+    await flushMicro(body);
+    press(first, "ArrowUp");
+    expect(controller.selectedUid).toBe(first.dataset["uid"]);
+    expect(navigation.setCalls.every((call) => call.replace === true)).toBe(true);
+
+    // End → the last row, ↓ there clamps; Home → the first row.
+    press(first, "End");
+    expect(controller.selectedUid).toBe(last.dataset["uid"]);
+    press(last, "ArrowDown");
+    expect(controller.selectedUid).toBe(last.dataset["uid"]);
+    press(last, "Home");
+    expect(controller.selectedUid).toBe(first.dataset["uid"]);
+    // No browse gesture pushes a history entry (every write is a replace).
+    expect(navigation.setCalls.some((call) => call.replace !== true)).toBe(false);
+  });
+
+  it("pages focus back to the list's first row when the selected item is filtered out", async () => {
+    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
+    const root = body.shadowRoot;
+    if (root === null) throw new Error("shadow root");
+    await selectItemRow(body, controller, context, "REQ0002");
+
+    // The search hides the selection; the list keeps ONE tab stop (its first row).
+    controller.setSearch("verify");
+    bindBody(body, controller, context);
+    await flushMicro(body);
+    const filtered = itemRows(root);
+    expect(filtered.map((row) => row.dataset["uid"])).toEqual(["TST001", "TST002"]);
+    expect(filtered[0]?.getAttribute("tabindex")).toBe("0");
+    expect(filtered[1]?.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("s stages and u unstages the FOCUSED row (no selection change)", async () => {
+    const backend = vi.fn((operation: string) => {
+      if (operation === DOORSTOP_GIT_STATUS_OPERATION) {
+        return Promise.resolve(
+          makeGitStatusResponse({
+            staged: 1,
+            dirty: 1,
+            files: [
+              gitStatusFile("reqs/REQ0002.yml", "unmodified", "modified"),
+              gitStatusFile("tests/TST001.yml", "modified", "unmodified"),
+            ],
+          }),
+        );
+      }
+      if (operation === DOORSTOP_GIT_STAGE_OPERATION) return Promise.resolve({ status: "staged", staged: 2 });
+      return Promise.resolve({ status: "unstaged", unstaged: 0 });
+    });
+    const { body, controller, context } = await mountGitBody(backend);
+    const root = body.shadowRoot;
+    if (root === null) throw new Error("shadow root");
+    const rows = itemRows(root);
+    const stageable = rows.find((row) => row.dataset["uid"] === "REQ0002");
+    const staged = rows.find((row) => row.dataset["uid"] === "TST001");
+    if (stageable === undefined || staged === undefined) throw new Error("rows");
+
+    // `s` stages the focused row by its path and never selects it.
+    stageable.focus();
+    press(stageable, "s");
+    await flushMicro(body);
+    expect(backend).toHaveBeenCalledWith(DOORSTOP_GIT_STAGE_OPERATION, { paths: ["reqs/REQ0002.yml"] });
+    expect(controller.lastRun).toMatchObject({ op: "git-stage", status: "ok", title: "Git: stage REQ0002" });
+    expect(controller.selectedUid).toBeUndefined();
+
+    // `u` unstages the focused row.
+    vi.mocked(backend).mockClear();
+    bindBody(body, controller, context);
+    staged.focus();
+    press(staged, "u");
+    await flushMicro(body);
+    expect(backend).toHaveBeenCalledWith(DOORSTOP_GIT_UNSTAGE_OPERATION, { paths: ["tests/TST001.yml"] });
+    expect(controller.lastRun).toMatchObject({ op: "git-unstage", status: "ok", title: "Git: unstage TST001" });
+    expect(controller.selectedUid).toBeUndefined();
   });
 });

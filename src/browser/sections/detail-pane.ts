@@ -1,23 +1,32 @@
 /**
- * Section module for the Doorstop panel body element: Detail pane: item fields, links, references, baseline diff and live git actions.
+ * Section module for the Doorstop panel body element: Detail pane: the item
+ * action row (review/clear/stage/link + the Ask-agent menu), item fields,
+ * links, references and the baseline diff.
  *
  * Free render functions and handlers.  All state lives in the coordinator
  * (`../doorstop-panel-element.ts`), whose surface this module sees through the
  * narrow `DoorstopPanelSectionsApi` interface (type-only import, so the runtime
  * dependency stays one-way: coordinator -> sections).
+ *
+ * Plan-view-tabs D5 merged the former panel-level item-action palette into
+ * this module: both surfaces are `selectedUid`-driven, so the actions render in
+ * the detail head instead of in a separate bottom row. The moved code lives in
+ * the SAME module as its new call site — no section↔section runtime import.
  */
 
 import { html, nothing, type TemplateResult } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import { keyed } from "lit/directives/keyed.js";
-import { trashIconSvg } from "../doorstop-panel-icons.js";
+import { ref, type Ref } from "lit/directives/ref.js";
+import { gitStageIconSvg, gitUnstageIconSvg, trashIconSvg } from "../doorstop-panel-icons.js";
+import { composeReviewCommand, draftChildRequirementPrompt, explainItemPrompt, fixSuspectLinksPrompt, reviewReadinessPrompt } from "../doorstop-prompts.js";
 import type { DoorstopPanelSectionsApi } from "../doorstop-panel-section-host.js";
 import { type DoorstopIndex, type ItemRecord, type LinkRecord } from "../../doorstop-contract.js";
 import { computeItemStamp, doorstopReferencePathFound } from "../../doorstop-state.js";
 import type { DiffLine, ItemFieldDiff } from "../../doorstop-diff.js";
 import { type DoorstopBaselineView } from "../doorstop-panel-controller.js";
 import type { DoorstopWorkspaceResult } from "../doorstop-panel.js";
-import { diffValueText, documentConfigFor, isMarkdownAttribute, jsonishText, referenceListText, shortFingerprint } from "../doorstop-panel-view-model.js";
+import { diffValueText, documentConfigFor, doorstopCommitAfterReview, firstChildDocumentPrefix, gitStatusFileFor, isMarkdownAttribute, itemStageable, itemUnstageable, isValidTargetUid, jsonishText, referenceListText, shortFingerprint, suspectParentItems } from "../doorstop-panel-view-model.js";
 
 // Item text is Markdown: since pi-web 1.202611.1 the body renders through the
 // host's `markdown-rendering@1` capability (plan plan-piweb-1-202611-1 §2.1;
@@ -52,6 +61,7 @@ export function renderDetail(host: DoorstopPanelSectionsApi, result: DoorstopWor
         <span class="doorstop-level">level ${item.level}</span>
         ${item.header === undefined ? nothing : html`<h3>${item.header}</h3>`}
       </div>
+      ${renderItemActionRow(host, item, result.index)}
       ${renderFlags(host, item)}
       <div class="doorstop-state-chip-row">
         ${item.stateKeys.map((key) => host.renderStateChip(key))}
@@ -205,11 +215,11 @@ export function renderLinkOut(host: DoorstopPanelSectionsApi, item: ItemRecord, 
   // The trash can is pointer-only by design: the known-target row IS a
   // <button>, so a nested <button> would be hoisted out by the HTML
   // parser. A <span> parses fine, but a role="button" that is not
-  // keyboard-operable would violate the ARIA contract — and the
-  // keyboard path is the palette's Unlink input — so it is hidden from
-  // the accessibility tree (`aria-hidden`) and left as a pointer
-  // shortcut. `stopPropagation` is mandatory on the known-target row so
-  // the click does not also navigate to the link target.
+  // keyboard-operable would violate the ARIA contract — and the keyboard path
+  // is the item list's `s`/`u` keys plus the action row — so it is hidden from
+  // the accessibility tree (`aria-hidden`) and left as a pointer shortcut.
+  // `stopPropagation` is mandatory on the known-target row so the click does
+  // not also navigate to the link target.
   const remove = html`
     <span
       class="doorstop-link-remove"
@@ -398,12 +408,11 @@ export function onChangesToggle(host: DoorstopPanelSectionsApi, event: Event): v
   void host.controller?.requestBaseline(item);
 }
 
-/** Unlink one parent from one item — the same `unlink` run the palette's
- *  free-text Unlink button dispatches, but with the target sourced from
- *  the index (`link.uid`) instead of an input. The guard mirrors
- *  {@link stageItem}: a run already in flight must never be overlapped.
- *  There is no `targetError` interaction: an index-sourced UID cannot
- *  fail the free-text validation, and `parseDoorstopRunRequest`
+/** Unlink one parent from one item — the detail pane's index-sourced unlink
+ *  (there is no free-text Unlink input: the target comes from `link.uid`).
+ *  The guard mirrors {@link stageItem}: a run already in flight must never be
+ *  overlapped. There is no `targetError` interaction: an index-sourced UID
+ *  cannot fail the free-text validation, and `parseDoorstopRunRequest`
  *  re-validates server-side. */
 export function unlinkLink(host: DoorstopPanelSectionsApi, item: ItemRecord, target: string): void {
   const controller = host.controller;
@@ -418,4 +427,244 @@ export function unlinkLink(host: DoorstopPanelSectionsApi, item: ItemRecord, tar
     `doorstop unlink ${item.uid} ${target}`,
     false,
   );
+}
+
+// --- item action row (plan-view-tabs D5) --------------------------------------
+//
+// The former panel-level item-action palette, merged into the detail pane here.
+// Every constraint it carried is unchanged: the palette's render gate survives
+// implicitly (the detail pane only exists in the items view and only for a
+// resolvable selection — its own empty states replace the old "Select an
+// item…" placeholder), `askMenuOpen` is still reset on a selection change and
+// still dismissed by the document-level outside click/Escape listeners, and
+// `linkInputRef`/`targetError`/`doorstopCommitAfterReview` wiring is untouched.
+
+/** The item's action row: Approve / Clear suspects / Stage / Unstage, the
+ *  free-text Link input and the Ask-agent menu. Rendered under the detail
+ *  head — the actions belong to the item that head names. */
+export function renderItemActionRow(
+  host: DoorstopPanelSectionsApi,
+  item: ItemRecord,
+  index: DoorstopIndex,
+): TemplateResult {
+  const suspects = suspectParentItems(item, index);
+  return html`
+    <div class="doorstop-action-palette" role="group" aria-label="Item actions">
+      ${renderActionRow(host, item, index, suspects)}
+    </div>
+  `;
+}
+
+export function renderActionRow(
+  host: DoorstopPanelSectionsApi,
+  item: ItemRecord,
+  index: DoorstopIndex,
+  suspects: readonly ItemRecord[],
+): TemplateResult {
+  const reviewed = item.stateKeys.includes("reviewed");
+  const suspectUids = suspects.length > 0 ? suspects.map((parent) => parent.uid) : [];
+  // ONE ready-check for both the buttons and their stageable/
+  // unstageable predicates; `readyGitStatus` already owns the
+  // paired/ready/untruncated gate, so the chip row and the action
+  // buttons can never disagree.
+  const gitStatus = host.readyGitStatus();
+  const gitFile = gitStatus === undefined ? undefined : gitStatusFileFor(gitStatus, item.path);
+  const stageable = itemStageable(gitFile);
+  const unstageable = itemUnstageable(gitFile);
+  return html`
+    <button
+      type="button"
+      class="doorstop-review"
+      ?disabled=${reviewed || host.runInProgress !== undefined}
+      title=${reviewed
+        ? `${item.uid} is already reviewed against its current fingerprint`
+        : `Mark ${item.uid} reviewed`}
+      @click=${() => { reviewItem(host, item); }}
+    >Approve</button>
+    <button
+      type="button"
+      class="doorstop-clear"
+      ?disabled=${suspects.length === 0 || host.runInProgress !== undefined}
+      title=${suspects.length === 0
+        ? `No suspect links to clear`
+        : `Re-record the parent fingerprints of ${item.uid}`}
+      @click=${() => { clearSuspects(host, item, suspectUids); }}
+    >Clear suspect links</button>
+    ${gitStatus === undefined
+      ? nothing
+      : html`<button
+          type="button"
+          class="doorstop-item-stage"
+          ?disabled=${host.runInProgress !== undefined || !stageable}
+          title=${stageable
+            ? `Stage ${item.path}`
+            : `${item.uid} has no unstaged changes — commit next`}
+          @click=${() => { host.stageItem(item); }}
+        >${gitStageIconSvg}Stage</button>
+        <button
+          type="button"
+          class="doorstop-item-unstage"
+          ?disabled=${host.runInProgress !== undefined || !unstageable}
+          title=${unstageable
+            ? `Unstage ${item.path} (git reset)`
+            : `${item.uid} has nothing staged`}
+          @click=${() => { host.unstageItem(item); }}
+        >${gitUnstageIconSvg}Unstage</button>`}
+    <div class="doorstop-op">
+      <input
+        type="text"
+        class="doorstop-target-input"
+        data-op="link"
+        placeholder="parent UID"
+        ${ref(host.linkInputRef)}
+        @keydown=${(event: Event) => onTargetKeydown(host, event as KeyboardEvent)}
+      />
+      <button type="button" class="doorstop-link" title=${`doorstop link ${item.uid} <target>`} ?disabled=${host.runInProgress !== undefined} @click=${() => { runTargetOp(host, "link", host.linkInputRef, item); }}>Link</button>
+    </div>
+    ${host.targetError === undefined ? nothing : html`<span class="doorstop-op-error" role="alert">${host.targetError}</span>`}
+    ${renderAskMenu(host, item, index, suspects)}
+  `;
+}
+
+export function renderAskMenu(
+  host: DoorstopPanelSectionsApi,
+  item: ItemRecord,
+  index: DoorstopIndex,
+  suspects: readonly ItemRecord[],
+): TemplateResult {
+  const children = index.childrenByUid.get(item.uid) ?? [];
+  const childPrefix = firstChildDocumentPrefix(index, item);
+  return html`
+    <div class="doorstop-menu">
+      <button
+        type="button"
+        class="doorstop-menu-toggle"
+        aria-expanded=${host.askMenuOpen ? "true" : "false"}
+        @click=${() => onAskMenuToggle(host)}
+      >Ask agent</button>
+      ${host.askMenuOpen
+        ? html`
+            <div class="doorstop-menu-items" role="menu" aria-label="Ask the agent about ${item.uid}">
+              <button type="button" role="menuitem" class="doorstop-menu-item doorstop-explain" @click=${() => { host.insertPrompt(explainItemPrompt(item)); }}>Explain</button>
+              <button
+                type="button"
+                role="menuitem"
+                class="doorstop-menu-item doorstop-fix-suspects"
+                ?disabled=${suspects.length === 0}
+                title=${suspects.length === 0 ? "No suspect links — nothing to fix" : `Fix the suspect links of ${item.uid}`}
+                @click=${() => { host.insertPrompt(fixSuspectLinksPrompt(item, suspects)); }}
+              >Fix suspect links</button>
+              <button
+                type="button"
+                role="menuitem"
+                class="doorstop-menu-item doorstop-draft-child"
+                ?disabled=${childPrefix === undefined}
+                title=${childPrefix === undefined ? "No child document to add to" : `Draft a child item in the ${childPrefix} document`}
+                @click=${() => {
+                  if (childPrefix !== undefined) host.insertPrompt(draftChildRequirementPrompt(item, childPrefix));
+                }}
+              >Draft child requirement</button>
+              <button type="button" role="menuitem" class="doorstop-menu-item doorstop-review-readiness" @click=${() => { host.insertPrompt(reviewReadinessPrompt(item, children)); }}>Review readiness</button>
+              <button
+                type="button"
+                role="menuitem"
+                class="doorstop-menu-item doorstop-start-review-session"
+                title=${`Start an independent review session for ${item.uid} (inserts /opendoor-review)`}
+                @click=${() => { insertReviewCommand(host, item); }}
+              >Start review session</button>
+            </div>
+          `
+        : nothing}
+    </div>
+  `;
+}
+
+/**
+ * Start review session (relay `opendoor-dispatch-redesign` design §2.1/§3):
+ * compose the `/opendoor-review <uid>` insert and hand it to the shared
+ * composer-insert path, then commit the status bar's ask-run record so the
+ * bar reports the insert in the SAME run-outcome area every other panel
+ * action uses. The peer `doorstop.ask-agent` operation no longer exists, so
+ * there is no navigation and no `targetError` write on this path; the spawned
+ * conversation announces itself (and its session-row label) through the
+ * host's `session.created` event.
+ *
+ * The `context === undefined` guard mirrors {@link DoorstopPanelSectionsApi.insertPrompt}'s
+ * own no-op guard: a handler with no prompt editor must not claim a run that
+ * never happened (and the entry is not hidden without a paired backend — the
+ * composer-insert entries are the unchanged fallback).
+ */
+export function insertReviewCommand(host: DoorstopPanelSectionsApi, item: ItemRecord): void {
+  if (host.context === undefined) return;
+  host.insertPrompt(composeReviewCommand(item));
+  host.controller?.commitAskReview(item.uid);
+}
+
+export function reviewItem(host: DoorstopPanelSectionsApi, item: ItemRecord): void {
+  // The commit flag is OMITTED under the default (optional-field
+  // idiom) so old servers and in-flight requests across a mixed-version
+  // reload window parse the request fine.
+  const commit = doorstopCommitAfterReview(host.result);
+  host.runDoorstop(
+    "review",
+    `Doorstop: review ${item.uid}`,
+    commit ? { op: "review", uid: item.uid, commit: true } : { op: "review", uid: item.uid },
+    `doorstop review ${item.uid}`,
+    false,
+  );
+}
+
+export function clearSuspects(host: DoorstopPanelSectionsApi, item: ItemRecord, suspectUids: readonly string[]): void {
+  if (suspectUids.length === 0) return;
+  host.runDoorstop(
+    "clear",
+    "Doorstop: clear suspect links",
+    { op: "clear", uid: item.uid, parents: suspectUids },
+    `doorstop clear ${item.uid} ${suspectUids.join(" ")}`,
+    false,
+  );
+}
+
+export function runTargetOp(host: DoorstopPanelSectionsApi, op: "link", inputRef: Ref<HTMLInputElement>, item: ItemRecord): void {
+  const input = inputRef.value;
+  const target = input?.value.trim() ?? "";
+  // An unvalidated free-text target could smuggle shell syntax into
+  // `doorstop link ${item.uid} ${target}`.
+  if (target === "") {
+    host.targetError = `Enter a link target UID (e.g. ${item.documentPrefix}0001)`;
+    input?.focus();
+    return;
+  }
+  if (!isValidTargetUid(target)) {
+    host.targetError = `Invalid link target "${target}" — expected a Doorstop UID like ${item.documentPrefix}0001 (no spaces, quotes, or special characters)`;
+    input?.focus();
+    return;
+  }
+  host.targetError = undefined;
+  if (input !== undefined) input.value = "";
+  host.runDoorstop(
+    op,
+    `Doorstop: ${op} ${item.uid}`,
+    { op, uid: item.uid, target },
+    `doorstop ${op} ${item.uid} ${target}`,
+    false,
+  );
+}
+
+export function onTargetKeydown(host: DoorstopPanelSectionsApi, event: KeyboardEvent): void {
+  const input = event.target as HTMLInputElement;
+  // The action row has exactly one free-text target input (Link);
+  // {@link unlinkLink} sources its UID from the index instead of an input.
+  if (input.getAttribute("data-op") !== "link") return;
+  if (event.key === "Enter") {
+    event.preventDefault();
+    const item = host.selectedItem();
+    if (item !== undefined) runTargetOp(host, "link", host.linkInputRef, item);
+  } else if (event.key === "Escape") {
+    input.value = "";
+  }
+}
+
+export function onAskMenuToggle(host: DoorstopPanelSectionsApi): void {
+  host.askMenuOpen = !host.askMenuOpen;
 }

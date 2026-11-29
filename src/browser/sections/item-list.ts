@@ -146,13 +146,20 @@ export function renderItemList(host: DoorstopPanelSectionsApi, result: DoorstopW
   // The configured attribute NAMES, computed once per list render; the
   // empty default keeps the original 4-column row grid (no stray gap).
   const attributeKeys = doorstopShowAdditionalAttribute(result);
+  // Roving tabindex (plan-view-tabs D6): the list is ONE tab stop — the
+  // selected row, else the first row, carries tabindex=0 and every other row
+  // -1. Arrow keys move the selection AND focus (see onItemListKeydown).
+  const tabbableUid = items.some((item) => item.uid === host.selectedUid)
+    ? host.selectedUid
+    : items[0]?.uid;
   return html`
     <div
       class=${classMap({ "doorstop-items": true, "has-item-attrs": attributeKeys.length > 0 })}
-      role="list"
+      role="listbox"
       aria-label="Doorstop items"
+      @keydown=${(event: Event) => onItemListKeydown(host, event as KeyboardEvent)}
     >
-      ${repeat(items, (item) => item.uid, (item) => renderItemRow(host, item, gitFiles, attributeKeys))}
+      ${repeat(items, (item) => item.uid, (item) => renderItemRow(host, item, gitFiles, attributeKeys, item.uid === tabbableUid))}
     </div>
   `;
 }
@@ -162,6 +169,7 @@ export function renderItemRow(
   item: ItemRecord,
   gitFiles: Map<string, DoorstopGitStatusFile> | undefined,
   attributeKeys: readonly string[],
+  tabbable: boolean,
 ): TemplateResult {
   const selected = host.selectedUid === item.uid;
   const gitState = itemGitState(gitFiles?.get(item.path));
@@ -178,13 +186,14 @@ export function renderItemRow(
   // <button>, so a nested <button> would be hoisted out by the HTML
   // parser. A <span> parses fine, but a role="button" that is not
   // keyboard-operable would violate the ARIA contract — and the
-  // affordance is redundant with the keyboard-reachable region-4
-  // Stage/Unstage buttons — so it is hidden from the accessibility
-  // tree (`aria-hidden`) and left as a pointer shortcut. One span
-  // hosts BOTH directions: the minus (index/X dirty) takes precedence
-  // over the plus (worktree/Y dirty) so a `staged-changed` (`MM`) row
-  // shows the requested "I staged by mistake" minus, and the palette's
-  // Stage button remains the keyboard path for the plus half.
+  // affordance is redundant with the keyboard-reachable detail-pane action
+  // row's Stage/Unstage buttons (plus the Git view and the `s`/`u` row keys)
+  // — so it is hidden from the accessibility tree (`aria-hidden`) and left as
+  // a pointer shortcut. One span hosts BOTH directions: the minus (index/X
+  // dirty) takes precedence over the plus (worktree/Y dirty) so a
+  // `staged-changed` (`MM`) row shows the requested "I staged by mistake"
+  // minus, and the detail pane's Stage button remains the keyboard path for
+  // the plus half.
   const stageable = itemStageable(gitFiles?.get(item.path));
   const unstageable = itemUnstageable(gitFiles?.get(item.path));
   // The insert-into-prompt arrow follows the same pointer-only contract (it
@@ -196,7 +205,9 @@ export function renderItemRow(
   return html`
     <button
       type="button"
-      role="listitem"
+      role="option"
+      aria-selected=${selected ? "true" : "false"}
+      tabindex=${tabbable ? "0" : "-1"}
       class=${classMap({ "doorstop-item-row": true, "is-selected": selected })}
       data-uid=${item.uid}
       @click=${() => { host.controller?.selectUid(item.uid); }}
@@ -242,8 +253,74 @@ export function renderItemRow(
   `;
 }
 
-export function renderStateChip(key: ItemStateKey): TemplateResult {
-  const kind = stateChipKind(key);
+/**
+ * The item list's keyboard model (plan-view-tabs D6).
+ *
+ * ↑/↓/Home/End move the selection AND the focus together. The selection goes
+ * through `controller.moveUid`, whose `uid` navigation write REPLACES the
+ * current history entry — browsing a list one arrow at a time must not push one
+ * back/forward entry per press (`selectUid` stays the click path, one pushed
+ * entry per deliberate click). Focus is applied to the target row directly:
+ * `repeat` is keyed by UID, so a re-render updates these very nodes instead of
+ * replacing them and the focused element stays focused.
+ *
+ * `s`/`u` stage/unstage the FOCUSED row through the element's guarded
+ * `stageItem`/`unstageItem` (both no-op while a run is in flight).
+ *
+ * Enter/Space need no handler: the rows stay native `<button>`s, so native
+ * button activation keeps selecting the row. The rows' pointer-only git spans
+ * and the insert-arrow stay as they are — the detail pane's action row and the
+ * Git view are the keyboard-complete equivalents.
+ */
+export function onItemListKeydown(host: DoorstopPanelSectionsApi, event: KeyboardEvent): void {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const container = event.currentTarget;
+  if (!(container instanceof HTMLElement)) return;
+  const rows = [...container.querySelectorAll<HTMLElement>(".doorstop-item-row")];
+  if (rows.length === 0) return;
+  const focused = event.target instanceof HTMLElement
+    ? event.target.closest<HTMLElement>(".doorstop-item-row")
+    : null;
+  const currentIndex = focused === null ? -1 : rows.indexOf(focused);
+
+  if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+    event.preventDefault();
+    const lastIndex = rows.length - 1;
+    // With nothing focused (the container itself has focus — it is not
+    // tabbable, so this is a defensive branch) the selected row is the origin.
+    const origin = currentIndex === -1
+      ? rows.findIndex((row) => row.getAttribute("aria-selected") === "true")
+      : currentIndex;
+    const base = origin === -1 ? 0 : origin;
+    const nextIndex = event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? lastIndex
+        : event.key === "ArrowDown"
+          ? Math.min(base + 1, lastIndex)
+          : Math.max(base - 1, 0);
+    const next = rows[nextIndex];
+    if (next === undefined) return;
+    next.focus();
+    const uid = next.dataset["uid"];
+    if (uid !== undefined) host.controller?.moveUid(uid);
+    return;
+  }
+
+  // s/u act on the FOCUSED row only (a keydown bubbling from the container
+  // itself has no row to stage).
+  if (event.key !== "s" && event.key !== "u") return;
+  if (focused === null) return;
+  event.preventDefault();
+  const uid = focused.dataset["uid"];
+  if (uid === undefined) return;
+  const item = host.result?.index.byUid.get(uid);
+  if (item === undefined) return;
+  if (event.key === "s") host.stageItem(item);
+  else host.unstageItem(item);
+}
+
+export function renderStateChip(key: ItemStateKey): TemplateResult {  const kind = stateChipKind(key);
   return html`<span class=${`doorstop-chip doorstop-chip-${kind}`}>${STATE_CHIP_LABELS[key]}</span>`;
 }
 

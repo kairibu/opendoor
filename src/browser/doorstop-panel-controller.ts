@@ -455,6 +455,18 @@ export class DoorstopWorkspaceController implements ReactiveController {
     this.requestUpdate();
   }
 
+  /** Select an item UID from KEYBOARD browsing (plan-view-tabs D6). Identical
+   *  to {@link selectUid} except the `uid` navigation write uses REPLACE — the
+   *  listbox's arrow keys fire one selection per press, and one history entry
+   *  per keypress would drown the deliberate-click history. The superseded
+   *  chat file-link key is still cleared in the same replace mode. */
+  moveUid(uid: string): void {
+    this.selectedUid = uid;
+    this.setNavigation(DOORSTOP_NAV_UID, uid, { replace: true });
+    this.setNavigation(DOORSTOP_NAV_FILE, undefined, { replace: true });
+    this.requestUpdate();
+  }
+
   /** Select a document by prefix for the document-detail pane. C2 — writes
    *  the `doc` deep-link key. */
   selectDocument(prefix: string): void {

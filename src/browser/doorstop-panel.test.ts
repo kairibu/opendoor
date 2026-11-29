@@ -286,6 +286,43 @@ describe("DoorstopWorkspaceController (fake host, no DOM)", () => {
     expect(bare.search).toBe("x");
   });
 
+  it("moveUid (keyboard browse, plan-view-tabs D6) replaces the selection entry instead of pushing one per press", async () => {
+    const navigation = navigationHarness();
+    const { context, requestRender } = panelContext({ fake: createFakeFiles(), navigation });
+    const { host } = fakeHost();
+    const controller = new DoorstopWorkspaceController(
+      host,
+      context,
+      () =>
+        Promise.resolve(
+          makeResult([
+            makeItem({ uid: "REQ0001", documentPrefix: "REQ" }),
+            makeItem({ uid: "REQ0002", documentPrefix: "REQ" }),
+          ]),
+        ),
+    );
+    controller.hostConnected();
+    await settle();
+    requestRender.mockClear();
+
+    controller.moveUid("REQ0001");
+    expect(controller.selectedUid).toBe("REQ0001");
+    controller.moveUid("REQ0002");
+    expect(controller.selectedUid).toBe("REQ0002");
+    expect(requestRender).toHaveBeenCalledTimes(2);
+
+    // Two arrow presses, ZERO pushed history entries: every write (the uid and
+    // the superseded chat file link) is a replace. The click path
+    // (`selectUid`) keeps its push semantics — asserted above.
+    expect(navigation.setCalls).toEqual([
+      { key: "uid", value: "REQ0001", replace: true },
+      { key: "file", value: undefined, replace: true },
+      { key: "uid", value: "REQ0002", replace: true },
+      { key: "file", value: undefined, replace: true },
+    ]);
+    expect(navigation.setCalls.some((call) => call.replace !== true)).toBe(false);
+  });
+
   it("applies the deep-link query (URL → state) without writing back (plan C2)", async () => {
     const navigation = navigationHarness();
     const { context, requestRender } = panelContext({ fake: createFakeFiles(), navigation });

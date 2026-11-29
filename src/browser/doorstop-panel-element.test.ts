@@ -232,25 +232,26 @@ describe("DoorstopPanelBodyElement (toolbar + empty/loading/error/stale states)"
   });
 });
 
-describe("DoorstopPanelBodyElement (layout sections: actions / filters / palette / status bar)", () => {
+describe("DoorstopPanelBodyElement (layout sections: actions / filters / item action row / status bar)", () => {
   it("composes the panel sections in order", async () => {
     const { body } = await mountBody(() => Promise.resolve(makeTreeResult()));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
-    // The panel body is: project-actions → (error alert) → viewer → action
-    // palette → status bar. The error alert is a div, so the sections are the
-    // direct <section> children. Before the first run the status bar renders
-    // nothing (no row), and the palette shows its placeholder.
+    // The panel body is: project-actions → (error alert) → viewer → status
+    // bar. The error alert is a div, so the sections are the direct <section>
+    // children. Before the first run the status bar renders nothing (no row),
+    // and the item action row lives INSIDE the viewer's detail pane since
+    // plan-view-tabs B3/D5 — there is no panel-level palette section.
     const sections = [...root.children].filter((child) => child.tagName === "SECTION");
     expect(sections.map((section) => section.className)).toEqual([
       "doorstop-project-actions",
       "doorstop-viewer",
-      "doorstop-action-palette",
     ]);
     expect(root.querySelector(".doorstop-status-bar")).toBeNull();
+    expect(root.querySelector(".doorstop-action-palette")).toBeNull();
   });
 
-  it("keeps the full section order (actions → viewer → palette → status bar) after a run", async () => {
+  it("keeps the full section order (actions → viewer → status bar) after a run", async () => {
     const peer = vi.fn(() => Promise.resolve(makeRunResponse()));
     const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()), {
       peer,
@@ -266,14 +267,13 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / palette
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
     // With a live run committed, the auto-expanded status bar is the LAST
-    // section: project-actions → viewer → action-palette → status-bar
-    // (the error alert is absent here, and the palette shows its placeholder
-    // with nothing selected).
+    // section: project-actions → viewer → status-bar (the error alert is
+    // absent here, and the item action row stays inside the detail pane until
+    // an item is selected).
     const sections = [...root.children].filter((child) => child.tagName === "SECTION");
     expect(sections.map((section) => section.className)).toEqual([
       "doorstop-project-actions",
       "doorstop-viewer",
-      "doorstop-action-palette",
       "doorstop-status-bar",
     ]);
     expect(root.querySelector(".doorstop-last-run")).not.toBeNull();
@@ -317,30 +317,32 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / palette
     expect(actions?.querySelector(".doorstop-search")).toBeNull();
   });
 
-  it("shows a muted palette placeholder with no selection; hides the palette in findings and with no documents", async () => {
-    // A tree with nothing selected: the palette is present at constant height
-    // with the placeholder row only.
+  it("renders no action row without a selection; hides it in the findings view and with no documents", async () => {
+    // Plan-view-tabs D5: the palette's "Select an item…" placeholder is GONE —
+    // the detail pane's own empty state already says the same thing, so the
+    // action row simply does not render.
     const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
-    const placeholder = root.querySelector(".doorstop-action-palette .doorstop-palette-placeholder");
-    expect(placeholder?.textContent).toBe("Select an item…");
-    expect(root.querySelectorAll(".doorstop-action-palette button")).toHaveLength(0);
+    expect(root.querySelector(".doorstop-action-palette")).toBeNull();
+    expect(root.querySelector(".doorstop-detail-pane")?.textContent).toContain(
+      "Select an item in the list to inspect its details.",
+    );
 
-    // The findings view has no palette at all (plan-view-tabs D1: the view is
-    // controller state — re-bind mirrors it onto the body like the host
-    // render would).
+    // The findings view has no detail pane, hence no action row (plan-view-tabs
+    // D1: the view is controller state — re-bind mirrors it onto the body like
+    // the host render would).
     root.querySelector<HTMLElement>(".doorstop-view-findings")?.click();
     bindBody(body, controller, context);
     await flushMicro(body);
     expect(root.querySelector(".doorstop-action-palette")).toBeNull();
 
-    // A workspace with zero documents has no palette either.
+    // A workspace with zero documents has no detail pane either.
     const noDocs = await mountBody(() => Promise.resolve(makeResult([], [])));
     expect(noDocs.body.shadowRoot?.querySelector(".doorstop-action-palette")).toBeNull();
   });
 
-  it("moves the action row out of the detail pane into the panel-level palette", async () => {
+  it("renders the item action row inside the detail pane, under the item head (D5 merge)", async () => {
     const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
@@ -348,31 +350,40 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / palette
     bindBody(body, controller, context);
     await flushMicro(body);
 
-    // The full action set lives in the palette section (placeholder replaced).
-    const palette = root.querySelector(".doorstop-action-palette");
-    expect(palette?.querySelector(".doorstop-palette-placeholder")).toBeNull();
-    expect(palette?.querySelector(".doorstop-review")).not.toBeNull();
-    expect(palette?.querySelector(".doorstop-clear")).not.toBeNull();
-    expect(palette?.querySelector(".doorstop-link")).not.toBeNull();
-    expect(palette?.querySelector(".doorstop-menu-toggle")).not.toBeNull();
-
-    // The detail pane carries NO action buttons anymore (its remaining
-    // buttons are link-row NAVIGATION buttons, which stay).
+    // The full action set lives in the DETAIL PANE now.
     const detailPane = root.querySelector(".doorstop-detail-pane");
+    const actionRow = detailPane?.querySelector(".doorstop-action-palette");
+    expect(actionRow).not.toBeNull();
     for (const selector of [
       ".doorstop-review",
       ".doorstop-clear",
+      ".doorstop-link",
+      ".doorstop-target-input",
+      ".doorstop-menu-toggle",
+    ]) {
+      expect(actionRow?.querySelector(selector)).not.toBeNull();
+    }
+
+    // It sits UNDER the uid/level/header row and ABOVE the item body.
+    const detail = detailPane?.querySelector(".doorstop-detail");
+    if (detail === null || detail === undefined) throw new Error("detail");
+    const children = [...detail.children];
+    const head = detail.querySelector(".doorstop-detail-head");
+    const textTitle = [...detail.querySelectorAll(".doorstop-section-title")][0];
+    if (head === null || textTitle === undefined) throw new Error("detail children");
+    expect(children.indexOf(head)).toBeLessThan(children.indexOf(actionRow as Element));
+    expect(children.indexOf(actionRow as Element)).toBeLessThan(children.indexOf(textTitle));
+
+    // There is no panel-level copy: the row is inside the viewer only, and the
+    // legacy `.doorstop-actions` / per-item edit/unlink buttons never return.
+    expect(root.querySelector(".doorstop-viewer .doorstop-action-palette")).not.toBeNull();
+    expect(root.querySelector(".doorstop-actions")).toBeNull();
+    for (const selector of [
       ".doorstop-edit",
       ".doorstop-unlink",
-      ".doorstop-link",
-      ".doorstop-menu-toggle",
-      ".doorstop-target-input",
-      ".doorstop-op",
-      ".doorstop-actions",
     ]) {
-      expect(detailPane?.querySelector(selector)).toBeNull();
+      expect(root.querySelector(selector)).toBeNull();
     }
-    expect(root.querySelector(".doorstop-actions")).toBeNull();
   });
 
   it("keeps the status bar (with its auto-expanded output) in the findings view", async () => {

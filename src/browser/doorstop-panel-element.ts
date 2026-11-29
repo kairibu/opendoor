@@ -27,7 +27,6 @@ import {
 } from "./doorstop-panel-view-model.js";
 import { renderProjectActions } from "./sections/project-actions.js";
 import { renderViewer, renderStateChip as renderStateChipTemplate } from "./sections/item-list.js";
-import { renderItemActionPalette } from "./sections/item-action-palette.js";
 import { renderStatusBar } from "./sections/status-bar.js";
 import type { DoorstopMarkdownRenderer } from "./doorstop-markdown.js";
 
@@ -148,7 +147,7 @@ function defineDoorstopPanelBodyElement(): void {
       @state()
       askMenuOpen = false;
 
-      /** section-API: the palette's target-input validation error. */
+      /** section-API: the detail-pane action row's target-input validation error. */
       @state()
       targetError: string | undefined;
 
@@ -172,7 +171,7 @@ function defineDoorstopPanelBodyElement(): void {
 
       private lastExpandedRun: DoorstopLastRunView | undefined;
 
-      /** section-API: the palette's free-text Link target input. */
+      /** section-API: the detail-pane action row's free-text Link target input. */
       readonly linkInputRef: Ref<HTMLInputElement> = createRef<HTMLInputElement>();
       /** section-API: the toolbar's commit-message input. */
       readonly gitCommitInputRef: Ref<HTMLInputElement> = createRef<HTMLInputElement>();
@@ -268,7 +267,6 @@ function defineDoorstopPanelBodyElement(): void {
           ${renderProjectActions(this)}
           ${this.error === undefined ? nothing : html`<div class="doorstop-error" role="alert">${this.error}</div>`}
           <section class="doorstop-viewer">${renderViewer(this)}</section>
-          ${renderItemActionPalette(this)}
           ${renderStatusBar(this)}
         `;
       }
@@ -315,7 +313,8 @@ function defineDoorstopPanelBodyElement(): void {
 
       /** section-API: stage one item's own file — the same `doorstop.git-stage`
        *  operation with `[item.path]`; the shared run dispatch narrates the uid.
-       *  Shared by the row's `git add` span and the palette's Stage button. */
+       *  Shared by the row's `git add` span, the `s` listbox key and the
+       *  detail-pane action row's Stage button. */
       stageItem(item: ItemRecord): void {
         const controller = this.controller;
         if (controller === undefined || controller.runInProgress !== undefined) return;
@@ -324,7 +323,8 @@ function defineDoorstopPanelBodyElement(): void {
 
       /** section-API: unstage one item's own file — the `doorstop.git-unstage`
        *  inverse with `[item.path]`; the shared run dispatch narrates the uid.
-       *  Shared by the row's minus span and the palette's Unstage button. The
+       *  Shared by the row's minus span, the `u` listbox key and the
+       *  detail-pane action row's Unstage button. The
        *  guard mirrors {@link stageItem}: a run already in flight must never be
        *  overlapped (the disabled states cover pointer clicks; this covers
        *  every call path). */

@@ -1,7 +1,8 @@
 import { css } from "lit";
 
-/** Detail-pane (region 3) styles: fields, flags, links, references,
- *  extended attributes, per-item findings and the changes-since-review diff. */
+/** Detail-pane (region 3) styles: the item action row, fields, flags, links,
+ *  references, extended attributes, per-item findings and the
+ *  changes-since-review diff. */
 export const detailPaneStyles = css`
         /* --- detail pane (region 3) --- */
         .doorstop-detail {
@@ -23,6 +24,83 @@ export const detailPaneStyles = css`
           font-size: 16px;
           min-width: 0;
           overflow-wrap: anywhere;
+        }
+
+        /* --- item action row (plan-view-tabs D5: the merged palette) ---
+           Under the detail head, above the item body: a wrapping row of
+           primary actions closed by a hairline rule. */
+        .doorstop-action-palette {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 8px;
+          padding: 0 0 10px;
+          border-bottom: 1px solid var(--pi-border-muted);
+        }
+
+        .doorstop-action-palette button {
+          min-height: 36px;
+          padding: 7px 9px;
+        }
+
+        /* The Ask-agent dropdown items keep their compact sizing: the rule
+           above has higher specificity (0,1,1) than the menu-item rule
+           (0,1,0), so without this override the popover rows would become
+           tall action buttons. The Link button inside the op group
+           deliberately keeps the action-row size — it is a primary action in
+           the row, not a menu row. */
+        .doorstop-action-palette .doorstop-menu-item {
+          min-height: auto;
+          padding: 5px 8px;
+        }
+
+        .doorstop-op {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+        }
+
+        .doorstop-target-input {
+          width: 110px;
+        }
+
+        .doorstop-op-error {
+          color: var(--pi-danger);
+          font-size: 13px;
+        }
+
+        .doorstop-menu {
+          position: relative;
+        }
+
+        /* The menu now hangs under the detail head (the row sits at the TOP of
+           the detail pane since D5), so it drops DOWN — opening upward would
+           clip it against the panel head. */
+        .doorstop-menu-items {
+          position: absolute;
+          left: 0;
+          top: calc(100% + 4px);
+          z-index: 3;
+          min-width: 180px;
+          display: grid;
+          gap: 2px;
+          padding: 4px;
+          border: 1px solid var(--pi-border);
+          border-radius: 7px;
+          background: var(--pi-surface);
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+        }
+
+        .doorstop-menu-item {
+          border: 0;
+          border-radius: 5px;
+          background: transparent;
+          text-align: left;
+          padding: 5px 8px;
+        }
+
+        .doorstop-menu-item:hover:not(:disabled) {
+          background: var(--pi-selection-bg);
         }
 
         .doorstop-level {

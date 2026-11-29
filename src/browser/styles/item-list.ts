@@ -136,6 +136,14 @@ export const itemListStyles = css`
           background: var(--pi-selection-bg);
         }
 
+        /* plan-view-tabs D6: the rows are a roving-tabindex listbox, so the
+           focused row needs a visible focus ring (the selected row's
+           background alone is not a focus indicator). */
+        .doorstop-item-row:focus-visible {
+          outline: 1px solid var(--pi-accent);
+          outline-offset: -1px;
+        }
+
         .doorstop-item-level {
           color: var(--pi-muted);
           font-size: 12px;
