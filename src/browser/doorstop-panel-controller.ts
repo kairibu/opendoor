@@ -139,12 +139,21 @@ export type DoorstopGitStatusView =
  * SURVIVES `invalidate()`/`load()` and is cleared only by `dismissRun()` or
  * the next commit of a new run.
  *
+ * The bottom status bar renders this record as a ONE-LINE summary (status
+ * badge + title/duration/exit/signal meta) and nothing else; the record's
+ * DETAIL — stdout/stderr, the backend error text, the commit narration —
+ * renders through `renderStatusBarBody` in exactly ONE view (validate/publish/
+ * review output in the Run view; git ops and commit narration in the Git view,
+ * in every git status state), chosen by the pure `lastRunDetailView` predicate.
+ * There is no expansion state.
+ *
  * The project-scoped git runs (`doorstop.git-stage` / `doorstop.git-unstage` /
  * `doorstop.git-commit`, plan-add-git-actions.md Phase C, extended by its
  * Phase 4) commit this same record: the git outcome (the stage/unstage/commit
  * response) rides in the {@link DoorstopLastRunView.commit} field, so the
- * panel's status bar renders it with the SAME outcome narration it already
- * renders review-commit outcomes with — `status` is
+ * panel's Git view renders it with the SAME outcome narration it already
+ * renders review-commit outcomes with (`renderStatusBarBody`; the bottom bar
+ * itself is summary-only) — `status` is
  * `"ok"` when the requested git operation resolved (its outcome —
  * staged/unstaged/committed/clean/skipped — is the `commit` narration),
  * `"failed"`
@@ -182,7 +191,8 @@ export interface DoorstopLastRunView {
    *  unchanged). On git-stage/git-unstage/git-commit RUNS, the operation's
    *  own parsed response rides here (`staged`/`unstaged`/`clean`/`skipped`/
    *  `failed` + the `staged`/`unstaged` count or `committed` `sha`/`stderr`
-   *  excerpt) — the status bar renders it with the same outcome narration. */
+   *  excerpt) — the Git view renders it with the same outcome narration
+   *  (`lastRunDetailView` routes such runs there, never to the Run view). */
   commit?: DoorstopGitRunOutcome;
 }
 
@@ -651,8 +661,10 @@ export class DoorstopWorkspaceController implements ReactiveController {
     this.requestUpdate();
   }
 
-  /** Dismiss the last run's view record (the Last-run section's dismiss
-   *  button). The only non-run path that clears `lastRun`. */
+  /** Dismiss the last run's view record (clear the bottom status bar's
+   *  summary). The only non-run path that clears `lastRun`; the status bar no
+   *  longer exposes a Dismiss button — the next run replaces the record — but
+   *  the action stays public API for hosts and tests. */
   dismissRun(): void {
     this.lastRun = undefined;
     this.requestUpdate();
@@ -663,9 +675,9 @@ export class DoorstopWorkspaceController implements ReactiveController {
    * `opendoor-dispatch-redesign` design §3). The insert happens in the
    * browser, so the record carries no process data: `status: "ok"` with an
    * empty stdout/stderr and NO `commit` field — which is exactly what makes
-   * the status bar render its quiet ok badge, skip the commit-narration line
-   * and the error pre, and stay collapsed (`lastRunHasMessage` is false, so
-   * the bar does not auto-expand). The write goes through the single
+   * the status bar render its quiet ok badge with NO detail link (the Run and
+   * Git views have nothing to show, `lastRunHasMessage` is false) and skip the
+   * commit-narration line and the error pre. The write goes through the single
    * {@link commitRun} point, so it survives `invalidate()`/`load()` and is
    * cleared only by `dismissRun()` or the next commit — every existing
    * run-outcome semantic is inherited unchanged.
@@ -693,8 +705,9 @@ export class DoorstopWorkspaceController implements ReactiveController {
   /**
    * Commit the empty-state "Ask agent to set up the project" composer-insert
    * as the last run — the setup-dispatch counterpart of {@link commitAskReview}
-   * (same quiet-ok record semantics: no process data, no commit narration, the
-   * bar stays collapsed). The spawned setup conversation announces itself
+   * (same quiet-ok record semantics: no process data, no commit narration, a
+   * summary-only bar with no detail link). The spawned setup conversation
+   * announces itself
    * through the host's `session.created` event; a refused or bridge-less
    * dispatch is reported in the initiating chat by the extension, not here —
    * the record narrates the INSERT, like the review path.
@@ -936,7 +949,7 @@ export class DoorstopWorkspaceController implements ReactiveController {
         signal: null,
         stdout: "",
         // The failed outcome's stderr excerpt rides ONLY in the `commit`
-        // narration (the expanded status bar body renders it there) — the
+        // narration (the Git view's last-run body renders it there) — the
         // review→commit pipeline's exact idiom: a failed commit never
         // pollutes the run's own captured stderr.
         stderr: "",

@@ -56,6 +56,12 @@ export function doorstopPublishTarget(result: DoorstopWorkspaceResult | undefine
   return result?.settings?.publishTarget ?? DEFAULT_OPENDOOR_SETTINGS.publishTarget;
 }
 
+/** True when a last-run record carries DETAIL worth showing beyond the status
+ *  bar's one-line summary (output, a backend error, a commit/git narration).
+ *  Gates the bar's navigation affordance: the bar itself renders only badge +
+ *  meta, and the detail lives in the view this predicate's sibling below
+ *  points at. Quiet records (the composer-insert dispatches) render no link.
+ */
 export function lastRunHasMessage(lastRun: DoorstopLastRunView): boolean {
   return (
     lastRun.stdout !== "" ||
@@ -63,6 +69,36 @@ export function lastRunHasMessage(lastRun: DoorstopLastRunView): boolean {
     (lastRun.errorMessage ?? "") !== "" ||
     lastRun.commit !== undefined
   );
+}
+
+/** The git runs, whose outcome narration is git detail and therefore reads in
+ *  the Git view rather than the Run view. The literals mirror
+ *  `DoorstopGitRunOp` (`../doorstop-panel-controller.ts`) — the same union
+ *  `DoorstopLastRunView["op"]` already carries. */
+const GIT_RUN_OPS: readonly DoorstopLastRunView["op"][] = ["git-stage", "git-unstage", "git-commit"];
+
+/** True for a git run op (`git-stage`/`git-unstage`/`git-commit`). ONE list,
+ *  shared by {@link lastRunDetailView} (detail routing) and
+ *  `commitOutcomeText` (`../view-model/status-bar.ts`, narration voice), so
+ *  the two can never drift apart. */
+export function isGitRunOp(op: DoorstopLastRunView["op"]): boolean {
+  return GIT_RUN_OPS.includes(op);
+}
+
+/**
+ * Where one last-run record's DETAIL renders (the status bar is summary-only):
+ * `"git"` for a git run or for a run that carried a commit/git narration
+ * (review→commit, stage/unstage/commit outcomes), `"run"` for everything
+ * else (`validate`, `publish`, `clear`, the composer-insert dispatches).
+ *
+ * ONE predicate for all THREE render sites: it gates the bar's detail link,
+ * the Run view's body and the Git view's body (which renders it in EVERY git
+ * status state, ready or not), so a record is narrated in exactly one view —
+ * never in none, never in both.
+ */
+export function lastRunDetailView(lastRun: DoorstopLastRunView): "git" | "run" {
+  if (lastRun.commit !== undefined) return "git";
+  return isGitRunOp(lastRun.op) ? "git" : "run";
 }
 
 /**

@@ -68,12 +68,11 @@ import {
 afterEach(resetElementTestEnvironment);
 
 /** The element-local state members the narrow `DoorstopPanelBodyElement`
- *  section interface does not expose (`targetError`, `statusExpanded`, and a
- *  writable `context`). Tests reach the class fields directly, exactly as the
+ *  section interface does not expose (`targetError` and a writable
+ *  `context`). Tests reach the class fields directly, exactly as the
  *  element's own handlers do. */
 interface BodyShell {
   targetError: string | undefined;
-  statusExpanded: boolean;
   context: { prompt: { insertText: Mock } } | undefined;
 }
 function bodyShell(body: DoorstopPanelBodyElement): BodyShell {
@@ -1388,7 +1387,7 @@ describe("DoorstopPanelBodyElement (Start review session)", () => {
     expect(typeof lastRun?.at).toBe("number");
   });
 
-  it("renders the quiet ok badge with no commit narration and no auto-expand", async () => {
+  it("renders the quiet ok badge with no commit narration and no detail link", async () => {
     const { body, controller, context } = await mountGitBody(pairedBackend());
     await selectItemRow(body, controller, context, "REQ0002");
     body.shadowRoot?.querySelector<HTMLElement>(".doorstop-menu-toggle")?.click();
@@ -1399,10 +1398,12 @@ describe("DoorstopPanelBodyElement (Start review session)", () => {
     bindBody(body, controller, context);
     await flushMicro(body);
 
-    expect(bodyShell(body).statusExpanded).toBe(false);
     const root = body.shadowRoot;
+    // Summary row only: the quiet record has nothing to open, so the bar grows
+    // no detail link (and no view renders a commit narration).
     expect(root?.querySelector(".doorstop-status-bar")).not.toBeNull();
     expect(root?.querySelector(".doorstop-last-run-status")?.textContent).toBe("ok");
+    expect(root?.querySelector(".doorstop-last-run-detail-link")).toBeNull();
     expect(root?.querySelector(".doorstop-last-run-commit")).toBeNull();
     expect(root?.querySelector(".doorstop-last-run")).toBeNull();
   });

@@ -266,17 +266,24 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / item ac
     await openView(body, controller, context, "items");
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
-    // With a live run committed, the auto-expanded status bar is the LAST
-    // section: project-actions → viewer → status-bar (the error alert is
-    // absent here, and the item action row stays inside the detail pane until
-    // an item is selected).
+    // With a live run committed, the summary status bar is the LAST section:
+    // project-actions → viewer → status-bar (the error alert is absent here,
+    // and the item action row stays inside the detail pane until an item is
+    // selected).
     const sections = [...root.children].filter((child) => child.tagName === "SECTION");
     expect(sections.map((section) => section.className)).toEqual([
       "doorstop-project-actions",
       "doorstop-viewer",
       "doorstop-status-bar",
     ]);
-    expect(root.querySelector(".doorstop-last-run")).not.toBeNull();
+    // Summary-only: badge + meta in the bar, no detail body anywhere else in
+    // this view (the items view has no last-run body; the detail lives in the
+    // Run / Git views).
+    expect(root.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
+    expect(root.querySelector(".doorstop-last-run-status")).not.toBeNull();
+    expect(root.querySelector(".doorstop-last-run-meta")).not.toBeNull();
+    expect(root.querySelector(".doorstop-last-run-dismiss")).toBeNull();
+    expect(root.querySelector(".doorstop-last-run-detail-link")).not.toBeNull();
   });
 
   it("shows the project path as the project-actions heading", async () => {
@@ -386,7 +393,7 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / item ac
     }
   });
 
-  it("keeps the status bar (with its auto-expanded output) in the findings view", async () => {
+  it("keeps the summary status bar in the findings view", async () => {
     const peer = vi.fn(() => Promise.resolve(makeRunResponse()));
     const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()), {
       peer,
@@ -394,14 +401,16 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / item ac
     });
     await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
-    // Switch to the findings view: the palette must vanish, the status bar
-    // (and its already-expanded output) must remain.
+    // Switch to the findings view: the palette must vanish, the summary
+    // status bar must remain (with its link to the run's detail).
     body.shadowRoot?.querySelector<HTMLElement>(".doorstop-view-findings")?.click();
     await flushMicro(body);
     bindBody(body, controller, context);
     await flushMicro(body);
     expect(body.shadowRoot?.querySelector(".doorstop-action-palette")).toBeNull();
     expect(body.shadowRoot?.querySelector(".doorstop-status-bar")).not.toBeNull();
-    expect(body.shadowRoot?.querySelector(".doorstop-last-run")).not.toBeNull();
+    expect(body.shadowRoot?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
+    expect(body.shadowRoot?.querySelector(".doorstop-last-run-status")?.textContent).toBe("ok");
+    expect(body.shadowRoot?.querySelector(".doorstop-last-run-detail-link")).not.toBeNull();
   });
 });

@@ -2,11 +2,9 @@
  * Section module for the Doorstop panel body element: Git view: the
  * project-scoped git status readout as a full panel view area (plan-view-tabs
  * D3) — the same gates the toolbar chip reads, degraded honestly, plus the
- * per-file stage/unstage rows over the status response's `files` list.
- *
- * Phase A: the Git view ships without Stage-all / commit controls (they
- * stayed in the toolbar). Phase B1: Stage-all, commit input + Commit, and
- * inline error move here, rendered when the view is ready and not truncated.
+ * per-file stage/unstage rows over the status response's `files` list, the
+ * Stage-all / commit controls (moved here in phase B1) and the git-scoped
+ * last-run detail body.
  *
  * Free render functions and handlers.  All state lives in the coordinator
  * (`../doorstop-panel-element.ts`), whose surface this module sees through the
@@ -28,78 +26,87 @@ import {
   itemGitState,
   itemStageable,
   itemUnstageable,
+  lastRunDetailView,
 } from "../doorstop-panel-view-model.js";
+import { renderStatusBarBody } from "./status-bar.js";
 
 /**
- * The Git view (plan-view-tabs D3): renders from `gitStatusView` ALONE —
- * result-independent, so the view works before the first load lands (the
- * items view's empty states) and on a workspace with no documents. The state
- * table mirrors the toolbar chip's gates exactly; only the READY and
- * UNTRUNCATED case renders paths, keeping the XSS structural gate: a
- * truncated response's per-file rows are suppressed (unreported paths past
- * the cap must never render as if known).
+ * The Git view (plan-view-tabs D3): the STATE TABLE renders from
+ * `gitStatusView` ALONE — result-independent, so the view works before the
+ * first load lands (the items view's empty states) and on a workspace with no
+ * documents. The state table mirrors the toolbar chip's gates exactly; only
+ * the READY and UNTRUNCATED case renders paths, keeping the XSS structural
+ * gate: a truncated response's per-file rows are suppressed (unreported paths
+ * past the cap must never render as if known). The Stage all / commit controls
+ * moved in with phase B1 and, like the paths, stay on the ready path.
  *
- * The Stage all / commit controls are NOT here yet — Phase A is additive and
- * they still live in the toolbar (project-actions); Phase B1 moves them in.
+ * The last-run DETAIL body is different: it depends on `host.lastRun`, not on
+ * the git status, so it renders in EVERY state (unpaired, loading, no-git,
+ * error, ready). A review→commit run on a not-a-git workspace narrates
+ * `commit: skipped (not a git repository)` HERE — the bar's link promises this
+ * view, and gating the body on "ready" would leave that record with no home.
  */
 export function renderGitView(host: DoorstopPanelSectionsApi): TemplateResult {
+  return html`
+    <section class="doorstop-git-view" aria-label="Git status">
+      ${renderGitStatusStates(host)}
+      ${host.lastRun !== undefined && lastRunDetailView(host.lastRun) === "git"
+        ? renderStatusBarBody(host.lastRun)
+        : nothing}
+    </section>
+  `;
+}
+
+/** The state table alone (unpaired / loading / no-git / error / ready +
+ *  truncated) — everything that DOES depend on `gitStatusView`. */
+function renderGitStatusStates(host: DoorstopPanelSectionsApi): TemplateResult {
   if (!host.backendActive()) {
     return html`
-      <section class="doorstop-git-view" aria-label="Git status">
-        <p class="doorstop-muted doorstop-standalone">
-          Git actions need the paired opendoor backend — pair the workspace to
-          see git status, stage, and commit here. The toolbar's git chip stays
-          available for a one-line summary.
-        </p>
-      </section>
+      <p class="doorstop-muted doorstop-standalone">
+        Git actions need the paired opendoor backend — pair the workspace to
+        see git status, stage, and commit here. The toolbar's git chip stays
+        available for a one-line summary.
+      </p>
     `;
   }
   const view = host.gitStatusView;
   const refresh = (): void => { void host.controller?.requestGitStatus(); };
   if (view === undefined || view.state === "loading") {
     return html`
-      <section class="doorstop-git-view" aria-label="Git status">
-        <p class="doorstop-muted doorstop-standalone">Refreshing git status…</p>
-        <button type="button" class="doorstop-git-retry" ?disabled=${host.gitStatusInFlight} @click=${refresh}>Retry</button>
-      </section>
+      <p class="doorstop-muted doorstop-standalone">Refreshing git status…</p>
+      <button type="button" class="doorstop-git-retry" ?disabled=${host.gitStatusInFlight} @click=${refresh}>Retry</button>
     `;
   }
   if (view.state === "no-git") {
     return html`
-      <section class="doorstop-git-view" aria-label="Git status">
-        <p class="doorstop-muted doorstop-standalone">Not a git repository.</p>
-        <button type="button" class="doorstop-git-retry" @click=${refresh}>Re-check</button>
-      </section>
+      <p class="doorstop-muted doorstop-standalone">Not a git repository.</p>
+      <button type="button" class="doorstop-git-retry" @click=${refresh}>Re-check</button>
     `;
   }
   if (view.state === "error") {
     return html`
-      <section class="doorstop-git-view" aria-label="Git status">
-        <p class="doorstop-op-error" role="alert">Git status unavailable — ${view.errorMessage ?? "request failed"}</p>
-        <button type="button" class="doorstop-git-retry" @click=${refresh}>Retry</button>
-      </section>
+      <p class="doorstop-op-error" role="alert">Git status unavailable — ${view.errorMessage ?? "request failed"}</p>
+      <button type="button" class="doorstop-git-retry" @click=${refresh}>Retry</button>
     `;
   }
   const response = view.response;
   const truncated = gitStatusFilesTruncated(response);
   return html`
-    <section class="doorstop-git-view" aria-label="Git status">
-      <header class="doorstop-git-view-head">
-        <span class="doorstop-git-view-title">${gitStatusText(response)}</span>
-        <button type="button" class="doorstop-git-refresh" title="Refresh the git status readout" @click=${refresh}>${refreshIconSvg}Refresh</button>
-      </header>
-      ${truncated
-        ? html`<p class="doorstop-muted doorstop-git-view-note">
-            More than ${String(response.files.length)} changed files — the status list is capped by the host
-            limit, so per-file actions are unavailable (the counts above are honest).
-          </p>`
-        : response.files.length === 0
-          ? html`<p class="doorstop-muted doorstop-git-view-note">No changed Doorstop-managed files — the index and working tree are clean.</p>`
-          : html`<div class="doorstop-git-files" role="list" aria-label="Changed Doorstop-managed files">
-              ${response.files.map((file) => renderGitFileRow(host, file))}
-            </div>`}
-      ${renderGitViewActions(host)}
-    </section>
+    <header class="doorstop-git-view-head">
+      <span class="doorstop-git-view-title">${gitStatusText(response)}</span>
+      <button type="button" class="doorstop-git-refresh" title="Refresh the git status readout" @click=${refresh}>${refreshIconSvg}Refresh</button>
+    </header>
+    ${truncated
+      ? html`<p class="doorstop-muted doorstop-git-view-note">
+          More than ${String(response.files.length)} changed files — the status list is capped by the host
+          limit, so per-file actions are unavailable (the counts above are honest).
+        </p>`
+      : response.files.length === 0
+        ? html`<p class="doorstop-muted doorstop-git-view-note">No changed Doorstop-managed files — the index and working tree are clean.</p>`
+        : html`<div class="doorstop-git-files" role="list" aria-label="Changed Doorstop-managed files">
+            ${response.files.map((file) => renderGitFileRow(host, file))}
+          </div>`}
+    ${renderGitViewActions(host)}
   `;
 }
 

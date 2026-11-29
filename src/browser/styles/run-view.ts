@@ -42,9 +42,9 @@ export const runViewStyles = css`
           font-size: 13px;
         }
 
-        /* The expanded body reuses the status bar's inner styles
-           (.doorstop-last-run-*), but the view wrapper gives it room to
-           scroll instead of capping it at the bar's 38%. */
+        /* The last-run detail body reuses the status bar's inner styles
+           (.doorstop-last-run-*); this view wrapper gives it room to scroll
+           (the bar is summary-only and renders no body of its own). */
         .doorstop-run-view .doorstop-last-run {
           border-top: 1px solid var(--pi-border-muted);
           flex: 1 1 auto;

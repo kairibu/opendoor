@@ -1,22 +1,14 @@
 import { css } from "lit";
 
-/** Status-bar (region 5) styles: the status row, the auto-expanded last-run
- *  output body, its badge/meta and the truncation notices. */
+/** Status-bar (region 5) styles: the one-line summary row, its badge/meta and
+ *  the detail link. The shared last-run BODY styles live here too — the Run and
+ *  Git views render `renderStatusBarBody` inside their own wrappers. */
 export const statusBarStyles = css`
         /* --- status bar (region 5), sized to the host center status bar --- */
         .doorstop-status-bar {
           flex: 0 0 auto;
           display: flex;
-          flex-direction: column;
           min-width: 0;
-          /* Cap the whole bar at 38% of the panel (the pre-improvement cap),
-             not 38vh: on a short viewport with a tall side panel a viewport
-             unit can dwarf the panel. The cap cannot live on the body div
-             (.doorstop-last-run) — its containing block (this bar) is
-             content-sized, so a percentage max-height there would be treated
-             as none — so the bar caps itself and the body shrinks (and
-             scrolls) below it. */
-          max-height: 38%;
           border-top: 1px solid var(--pi-border);
           background: var(--pi-bg);
           color: var(--pi-muted);
@@ -24,7 +16,7 @@ export const statusBarStyles = css`
         }
 
         .doorstop-status-bar-row {
-          flex: 0 0 auto; /* the status row never collapses under the body cap */
+          flex: 0 0 auto;
           display: flex;
           align-items: center;
           gap: 8px;
@@ -34,13 +26,10 @@ export const statusBarStyles = css`
           white-space: nowrap;
         }
 
-        /* The status bar's expanded output body — no card chrome. Shrinks
-           (and scrolls) when the bar hits its 38% cap; content-sized
-           otherwise. */
+        /* The last-run output body — no card chrome. It has no render site in
+           the bar (summary only): the Run and Git view wrappers give it the
+           room, and it sizes to its content there. */
         .doorstop-last-run {
-          flex: 1 1 auto;
-          min-height: 0;
-          overflow: auto;
           padding: 8px 12px 10px;
           border-top: 1px solid var(--pi-border-muted);
         }
@@ -77,11 +66,9 @@ export const statusBarStyles = css`
         }
 
         .doorstop-last-run-meta {
-          /* Fills the row's leftover width (plain auto margins would instead
-             push Dismiss right and leave the meta at content width), so the
-             ellipsis only kicks in where space actually runs out — the run
-             title never collapses to nothing while the badge/Dismiss pair
-             stays fixed. */
+          /* Fills the row's leftover width, so the ellipsis only kicks in
+             where space actually runs out — the run title never collapses to
+             nothing while the badge/link pair stays fixed. */
           flex: 1 1 auto;
           min-width: 0;
           overflow: hidden;
@@ -91,10 +78,13 @@ export const statusBarStyles = css`
           font-size: 13px;
         }
 
-        .doorstop-last-run-dismiss {
+        /* Navigation-only affordance (the toolbar git chip's idiom): the run's
+           detail lives in the Run / Git view, so the bar just points there. */
+        .doorstop-last-run-detail-link {
           flex: 0 0 auto;
           /* Buttons do not inherit font; match the bar's 13px system-ui. */
           font: inherit;
+          color: var(--pi-muted);
         }
 
         .doorstop-last-run-pre {

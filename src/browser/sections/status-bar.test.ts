@@ -64,15 +64,22 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     });
     expect(controller.lastRun?.errorMessage).toBeUndefined();
 
-    // The mirrored status bar renders the badge, duration, and the
-    // AUTO-EXPANDED output body (no user interaction needed).
+    // The mirrored status bar is SUMMARY-ONLY: badge + title/duration meta, no
+    // body, no Dismiss — plus a navigation link into the view that owns this
+    // run's detail (the Run view for a validate run). The panel is still in
+    // the Run view here (the run was triggered there), which renders the body.
     bindBody(body, controller, context);
     await flushMicro(body);
     const root = body.shadowRoot;
     expect(root?.querySelector(".doorstop-status-bar")).not.toBeNull();
-    expect(root?.querySelector(".doorstop-last-run")).not.toBeNull();
     expect(root?.querySelector(".doorstop-last-run-status")?.textContent).toBe("ok");
-    expect(root?.querySelector(".doorstop-last-run-pre")?.textContent).toContain("Validated 4 items.");
+    expect(root?.querySelector(".doorstop-last-run-meta")?.textContent).toContain("Doorstop: validate");
+    expect(root?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
+    expect(root?.querySelector(".doorstop-last-run-dismiss")).toBeNull();
+    expect(root?.querySelector(".doorstop-last-run-detail-link")?.textContent).toContain("Run view");
+    expect(root?.querySelector(".doorstop-run-view .doorstop-last-run-pre")?.textContent).toContain(
+      "Validated 4 items.",
+    );
   });
 
   it("maps exit codes and killing signals onto the run status", async () => {
@@ -135,12 +142,13 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     bindBody(body, controller, context);
     await flushMicro(body);
     const root = body.shadowRoot;
-    // The error run is auto-expanded: the status bar shows the parsed error
-    // message without any interaction.
+    // The bar summarises the error run; the parsed error message itself
+    // renders in the Run view's last-run body (this run's detail home).
     expect(root?.querySelector(".doorstop-status-bar")).not.toBeNull();
-    expect(root?.querySelector(".doorstop-last-run")).not.toBeNull();
+    expect(root?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
     expect(root?.querySelector(".doorstop-last-run-status")?.textContent).toBe("error");
-    expect(root?.querySelector(".doorstop-last-run-pre")?.textContent).toContain(
+    expect(root?.querySelector(".doorstop-last-run-detail-link")?.textContent).toContain("Run view");
+    expect(root?.querySelector(".doorstop-run-view .doorstop-last-run-pre")?.textContent).toContain(
       "doorstop CLI not found",
     );
   });
@@ -290,7 +298,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     for (const button of runButtons()) expect(button?.disabled).toBe(false);
   });
 
-  it("keeps the status bar across an invalidate and clears it only on dismiss", async () => {
+  it("keeps the status bar across an invalidate and clears it only through the controller", async () => {
     const peer = vi.fn(() => Promise.resolve(makeRunResponse()));
     const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()), {
       peer,
@@ -301,63 +309,87 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     await flushMicro(body);
     bindBody(body, controller, context);
     await flushMicro(body);
-    // Auto-expanded: the output body is present without any user interaction.
+    // The bar is the summary row only — no body, no expansion state, no user
+    // interaction needed or possible.
     expect(body.shadowRoot?.querySelector(".doorstop-status-bar")).not.toBeNull();
-    expect(body.shadowRoot?.querySelector(".doorstop-last-run")).not.toBeNull();
+    expect(body.shadowRoot?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
 
-    // A rescan (Refresh → invalidate → re-load) must NOT clear the run output.
+    // A rescan (Refresh → invalidate → re-load) must NOT clear the run record.
     body.shadowRoot?.querySelector<HTMLElement>(".doorstop-refresh")?.click();
     await settle();
     expect(controller.lastRun).toBeDefined();
     bindBody(body, controller, context);
     await flushMicro(body);
     expect(body.shadowRoot?.querySelector(".doorstop-status-bar")).not.toBeNull();
-    expect(body.shadowRoot?.querySelector(".doorstop-last-run")).not.toBeNull();
+    expect(body.shadowRoot?.querySelector(".doorstop-last-run-meta")?.textContent).toContain(
+      "Doorstop: validate",
+    );
 
-    // Dismiss clears the run AND collapses the bar (existing clear-run
-    // semantics — controller.dismissRun() clears `lastRun`).
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-last-run-dismiss")?.click();
+    // The bar carries no Dismiss button: `controller.dismissRun()` — the public
+    // API the old button called, exercised by doorstop-panel.test.ts — is what
+    // clears the record, and the bar disappears with it.
+    expect(body.shadowRoot?.querySelector(".doorstop-last-run-dismiss")).toBeNull();
+    controller.dismissRun();
     expect(controller.lastRun).toBeUndefined();
     bindBody(body, controller, context);
     await flushMicro(body);
     expect(body.shadowRoot?.querySelector(".doorstop-status-bar")).toBeNull();
     expect(body.shadowRoot?.querySelector(".doorstop-last-run")).toBeNull();
-    expect(body.shadowRoot?.querySelector(".doorstop-last-run-dismiss")).toBeNull();
   });
 
-  it("re-expands the status bar when a NEW run after a Dismiss produces a message", async () => {
+  it("the detail link navigates to the view that renders the run's output", async () => {
     const peer = vi.fn(() => Promise.resolve(makeRunResponse()));
     const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()), {
       peer,
       provider: opendoorProvider,
     });
 
-    // Run 1 → auto-expanded.
+    // A validate run's detail lives in the Run view.
     await clickRunAction(body, controller, context, "validate");
     await flushMicro(body);
+    await openView(body, controller, context, "items");
+    const link = body.shadowRoot?.querySelector<HTMLButtonElement>(".doorstop-last-run-detail-link");
+    expect(link?.textContent).toContain("Output in Run view");
+    expect(link?.title).toContain("Run view");
+    expect(controller.view).toBe("items");
+    link?.click();
+    expect(controller.view).toBe("run");
     bindBody(body, controller, context);
     await flushMicro(body);
-    expect(body.shadowRoot?.querySelector(".doorstop-last-run")).not.toBeNull();
-
-    // Dismiss → run cleared, bar collapsed-away.
-    body.shadowRoot?.querySelector<HTMLElement>(".doorstop-last-run-dismiss")?.click();
-    bindBody(body, controller, context);
-    await flushMicro(body);
-    expect(body.shadowRoot?.querySelector(".doorstop-status-bar")).toBeNull();
-
-    // Run 2 (a NEW run object with output) re-expands the bar automatically.
-    await clickRunAction(body, controller, context, "validate");
-    await flushMicro(body);
-    bindBody(body, controller, context);
-    await flushMicro(body);
-    expect(body.shadowRoot?.querySelector(".doorstop-status-bar")).not.toBeNull();
-    expect(body.shadowRoot?.querySelector(".doorstop-last-run")).not.toBeNull();
-    expect(body.shadowRoot?.querySelector(".doorstop-last-run-pre")?.textContent).toContain(
-      "Validated 4 items.",
-    );
+    expect(body.shadowRoot?.querySelector(".doorstop-run-view .doorstop-last-run-pre")).not.toBeNull();
   });
 
-  it("stays collapsed to its status row when a run has nothing to display", async () => {
+  it("the detail link points a git run at the Git view (its narration's home)", async () => {
+    const peer = withGitStatusBackend(() => Promise.resolve({ status: "staged", staged: 2 }));
+    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()), {
+      peer,
+      provider: opendoorProvider,
+    });
+    await openView(body, controller, context, "git");
+    body.shadowRoot?.querySelector<HTMLButtonElement>(".doorstop-git-stage")?.click();
+    await flushMicro(body);
+    bindBody(body, controller, context);
+    await flushMicro(body);
+    expect(controller.lastRun?.op).toBe("git-stage");
+
+    // The bar keeps the badge only; the narration renders in the Git view.
+    expect(body.shadowRoot?.querySelector(".doorstop-last-run-status")?.textContent).toBe("ok");
+    expect(body.shadowRoot?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
+    const link = body.shadowRoot?.querySelector<HTMLButtonElement>(".doorstop-last-run-detail-link");
+    expect(link?.textContent).toContain("Output in Git view");
+
+    // Navigation-only: from another view the click lands on "git".
+    await openView(body, controller, context, "items");
+    body.shadowRoot?.querySelector<HTMLButtonElement>(".doorstop-last-run-detail-link")?.click();
+    expect(controller.view).toBe("git");
+    bindBody(body, controller, context);
+    await flushMicro(body);
+    expect(
+      body.shadowRoot?.querySelector(".doorstop-git-view .doorstop-last-run-commit")?.textContent,
+    ).toBe("staged 2 paths");
+  });
+
+  it("renders only the summary row (no link, no body) when a run has nothing to show", async () => {
     const peer = vi.fn(() =>
       Promise.resolve(makeRunResponse({ stdout: "", stderr: "" })),
     );
@@ -371,13 +403,17 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     bindBody(body, controller, context);
     await flushMicro(body);
     const root = body.shadowRoot;
-    // The status row is visible with no output body and no expand control.
-    // Scoped to the BAR: the Run view (where the run was triggered) is the
-    // expanded home of the same data (D4) and renders its own body.
+    // Badge + meta only: no body, no link (there is nothing to open — the
+    // quiet-run gate is `lastRunHasMessage`) and no expand control at all.
     expect(root?.querySelector(".doorstop-status-bar")).not.toBeNull();
     expect(root?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
+    expect(root?.querySelector(".doorstop-last-run-detail-link")).toBeNull();
     expect(root?.querySelector(".doorstop-status-bar [aria-expanded]")).toBeNull();
-    expect(root?.querySelector(".doorstop-status-bar .doorstop-last-run-status")?.textContent).toBe("ok");
+    expect(root?.querySelector(".doorstop-last-run-status")?.textContent).toBe("ok");
+    expect(root?.querySelector(".doorstop-last-run-meta")?.textContent).toContain("Doorstop: validate");
+    // The Run view still renders the body — it says "No output captured." —
+    // but the panel's LAST-RUN summary never points at an empty payload.
+    expect(root?.querySelector(".doorstop-run-view .doorstop-last-run")).not.toBeNull();
   });
 
   it("renders truncation notices and the killed badge", async () => {
@@ -402,16 +438,16 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     bindBody(body, controller, context);
     await flushMicro(body);
     const root = body.shadowRoot;
-    // The status bar row carries the killed badge and meta; the output body
-    // auto-expands below it with the truncation notices.
+    // The bar carries the killed badge and the meta; the truncation notices
+    // and the partial output live in the Run view's body.
     expect(root?.querySelector(".doorstop-status-bar")).not.toBeNull();
-    expect(root?.querySelector(".doorstop-last-run")).not.toBeNull();
+    expect(root?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
     expect(root?.querySelector(".doorstop-last-run-status")?.textContent).toBe("killed (timeout)");
     expect(root?.querySelector(".doorstop-last-run-meta")?.textContent).toContain("SIGTERM");
-    // Scoped to the BAR: the Run view renders the same body (D4), so an
-    // unscoped count would see both render sites.
-    expect(root?.querySelectorAll(".doorstop-status-bar .doorstop-last-run-notice")).toHaveLength(2);
-    const sectionText = root?.querySelector(".doorstop-status-bar .doorstop-last-run")?.textContent ?? "";
+    const bodyElement = root?.querySelector(".doorstop-run-view .doorstop-last-run");
+    expect(bodyElement).not.toBeNull();
+    expect(root?.querySelectorAll(".doorstop-run-view .doorstop-last-run-notice")).toHaveLength(2);
+    const sectionText = bodyElement?.textContent ?? "";
     expect(sectionText).toContain("truncated by the host stream limit");
     expect(sectionText).toContain("partial output");
     expect(sectionText).toContain("partial err");
@@ -477,7 +513,7 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     expect(terminal.context.terminal.runCommand).toHaveBeenCalledTimes(1);
   });
 
-  it("renders the commit outcome line in Last run; a failed commit does not flip the ok badge", async () => {
+  it("renders the commit outcome narration in the Git view; a failed commit does not flip the ok badge", async () => {
     const peer = withGitStatusBackend(() =>
       Promise.resolve(
         makeRunResponse({
@@ -496,11 +532,18 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     await flushMicro(good.body);
     bindBody(good.body, good.controller, good.context);
     await flushMicro(good.body);
+    // The bar keeps the badge (and the link); the commit narration renders in
+    // the Git view, the detail home for commit outcomes.
+    await openView(good.body, good.controller, good.context, "git");
+    bindBody(good.body, good.controller, good.context);
+    await flushMicro(good.body);
     const goodRoot = good.body.shadowRoot;
-    expect(goodRoot?.querySelector(".doorstop-status-bar")).not.toBeNull();
-    expect(goodRoot?.querySelector(".doorstop-last-run")).not.toBeNull();
+    expect(goodRoot?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
     expect(goodRoot?.querySelector(".doorstop-last-run-status")?.textContent).toBe("ok");
-    expect(goodRoot?.querySelector(".doorstop-last-run-commit")?.textContent).toBe("commit: abc1234");
+    expect(goodRoot?.querySelector(".doorstop-last-run-detail-link")?.textContent).toContain("Git view");
+    expect(goodRoot?.querySelector(".doorstop-git-view .doorstop-last-run-commit")?.textContent).toBe(
+      "commit: abc1234",
+    );
 
     // A failed COMMIT is narration: the review succeeded, so the badge stays
     // ok while the line surfaces the bounded git stderr.
@@ -522,11 +565,13 @@ describe("DoorstopPanelBodyElement (peer path + last run, Phase D)", () => {
     await flushMicro(failed.body);
     bindBody(failed.body, failed.controller, failed.context);
     await flushMicro(failed.body);
+    await openView(failed.body, failed.controller, failed.context, "git");
+    bindBody(failed.body, failed.controller, failed.context);
+    await flushMicro(failed.body);
     const failedRoot = failed.body.shadowRoot;
-    expect(failedRoot?.querySelector(".doorstop-status-bar")).not.toBeNull();
-    expect(failedRoot?.querySelector(".doorstop-last-run")).not.toBeNull();
+    expect(failedRoot?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
     expect(failedRoot?.querySelector(".doorstop-last-run-status")?.textContent).toBe("ok");
-    expect(failedRoot?.querySelector(".doorstop-last-run-commit")?.textContent).toBe(
+    expect(failedRoot?.querySelector(".doorstop-git-view .doorstop-last-run-commit")?.textContent).toBe(
       "commit: failed — fatal: not a git repository",
     );
     expect(failed.controller.lastRun?.status).toBe("ok");

@@ -11,6 +11,7 @@ import type {
   DoorstopGitUnstageResponse,
 } from "../../doorstop-backend-contract.js";
 import type { DoorstopLastRunView } from "../doorstop-panel-controller.js";
+import { isGitRunOp } from "./core.js";
 
 /** `op` picks the narrative voice: the outcome types SHARE the
  *  `clean`/`skipped`/`failed` statuses and are indistinguishable on them —
@@ -23,7 +24,10 @@ export function commitOutcomeText(
   op: DoorstopLastRunView["op"],
   outcome: DoorstopCommitOutcome | DoorstopGitStageResponse | DoorstopGitUnstageResponse,
 ): string {
-  const gitRun = op === "git-stage" || op === "git-commit" || op === "git-unstage";
+  // Shared with `lastRunDetailView` (./core.ts) so the two git-op lists
+  // cannot drift: the same runs route their detail to the Git view as the
+  // ones narrated in the git voice here.
+  const gitRun = isGitRunOp(op);
   switch (outcome.status) {
     case "staged":
       return `staged ${String(outcome.staged ?? 0)} paths`;

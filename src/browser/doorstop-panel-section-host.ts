@@ -52,7 +52,6 @@ export interface DoorstopPanelSectionsApi {
   gitStatusInFlight: boolean;
 
   // --- element-local state ----------------------------------------------------
-  statusExpanded: boolean;
   askMenuOpen: boolean;
   targetError: string | undefined;
   gitActionError: string | undefined;

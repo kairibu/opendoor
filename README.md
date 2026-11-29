@@ -84,7 +84,8 @@ Dispatch (`runDoorstop` on `src/browser/doorstop-panel-controller.ts`, which
 derives the terminal command from the request) uses
 `context.peer.request("doorstop.run", …)` (the review-commit flag rides along
 when enabled; **Changes since review** uses `doorstop.item-baseline`) with the
-output in the auto-expanded status bar, or falls back to `terminal.runCommand()`
+output narrated in the Run view (and, for git-scoped runs, the Git view) with the
+one-line status bar summarising the run, or falls back to `terminal.runCommand()`
 with the same shell command when unpaired. Shared types and operation contracts
 live in `src/doorstop-contract.ts` and `src/doorstop-backend-contract.ts`.
 
@@ -128,9 +129,10 @@ plugin; server-entry knobs are in **Host settings** below:
   pathspec-limited commit of the item file with the conforming message
   `doorstop: review <uid>` (git `add` then `commit -m … -- <path>`; other
   staged/unstaged work is untouched). Committing user content is strictly opt-in;
-  the status bar narrates every outcome (`commit: <sha>` / `clean` (already
+  the Git view narrates every outcome (`commit: <sha>` / `clean` (already
   committed) / `skipped` (not a git repository | item file not found | review
-  failed | deadline) / `failed` — `<stderr>`); Review is otherwise unchanged.
+  failed | deadline) / `failed` — `<stderr>`) with the status bar summarising the
+  run; Review is otherwise unchanged.
 
 ## Host settings (`plugins.opendoor.settings`)
 
@@ -184,14 +186,17 @@ reload and back/forward restore it, and each tab carries an informed badge:
   Doorstop-managed file list with per-file **Stage**/**Unstage**, **Stage all**
   and the commit input + **Commit** (see **Git actions**). The badge shows
   `dirty + staged` once the status is ready and a muted dot until then; a clean
-  tree shows no badge. The view renders from the git status alone, so it works
-  before the first scan — but its controls need the paired backend. A truncated
-  host response keeps the honest counts and suppresses the per-file list, so
-  paths beyond the cap never render as if known.
-- **Run** — **Run validation** and **Publish HTML**, plus the last run's expanded
-  output body (the same body the status bar expands; "No run yet" before the
-  first run). The badge is a dot in the last run's status colour. These are now
-  the only control sites: the toolbar is identity + navigation.
+  tree shows no badge. The status readout renders from the git status alone, so
+  it works before the first scan — but its controls need the paired backend. A
+  truncated host response keeps the honest counts and suppresses the per-file
+  list, so paths beyond the cap never render as if known. A git-scoped last run
+  (a git op, or a review→commit) narrates below the controls in EVERY state of
+  the table, including `no git`.
+- **Run** — **Run validation** and **Publish HTML**, plus the last run's output
+  body when its detail belongs to this view ("No run yet" before the first run;
+  a git-scoped run's narration lives in the Git view instead, and this view says
+  so). The badge is a dot in the last run's status colour. These are now the only
+  control sites: the toolbar is identity + navigation.
 
 ### Toolbar, status bar, keyboard
 
@@ -203,14 +208,18 @@ reload and back/forward restore it, and each tab carries an informed badge:
   fetch). The chip is navigation-only: clicking it opens the Git view, which owns
   the state detail, the refresh affordances and the git controls.
 - **Status bar** (bottom of every view, sized like the center-panel one): after a
-  paired action it shows status (ok / failed / killed / error) and duration, and
-  the panel re-scans automatically. Captured stdout/stderr *auto-expands* whenever
-  there is something to show (output, an error, a review-commit line); a run with
-  nothing to display stays collapsed. **Dismiss** clears the run and collapses the
-  bar; the next run with output re-expands it. Killed runs keep partial output
-  (prefer the terminal for long publishes). With `commitAfterReview` on, the bar
-  adds the `commit: …` line from **Workspace settings**; a failed or skipped
-  commit never changes the run's ok/failed badge.
+  paired action it shows status (ok / failed / killed / error), the run title and
+  duration (plus exit code / signal where they apply) on ONE line, and the panel
+  re-scans automatically. The bar never renders output: when the run has
+  something to show it grows a navigation-only link — `Output in Run view` for
+  validate/publish/review output, `Output in Git view` for git-op and
+  review→commit narration — and a run with nothing to display renders just the
+  badge and the meta. There is no **Dismiss**: the next run replaces the record
+  (the controller's `dismissRun()` still clears it). Killed runs keep partial
+  output, shown in the view the link opens (prefer the terminal for long
+  publishes). With `commitAfterReview` on, the **Git view** adds the `commit: …`
+  line from **Workspace settings**; a failed or skipped commit never changes the
+  run's ok/failed badge.
 - **Keyboard** (item list, `listbox` pattern): the list is ONE tab stop with a
   roving tabindex. ↑/↓/Home/End move the selection and the focus together
   (browsing writes one history entry, not one per press), Enter/Space keep the
@@ -288,10 +297,10 @@ Paired only; otherwise every git control is hidden and you commit manually.
   `staged` count shows what a commit will record. Empty or whitespace-only
   messages are rejected client-side (git would open an editor and hang the exec);
   nothing staged reports `clean — nothing staged`. Enter submits, Escape clears
-  the draft. Outcomes are narrated in the status bar (`staged <n> paths` /
+  the draft. Outcomes are narrated in the Git view (`staged <n> paths` /
   `committed <sha>` / `clean — nothing to stage` / `clean — nothing staged` /
   `skipped` / `failed — <stderr excerpt>`), including a failing pre-commit hook's
-  stderr.
+  stderr, with the status bar summarising the run.
 
 ### Asking the agent
 

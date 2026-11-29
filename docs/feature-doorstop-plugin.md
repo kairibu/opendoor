@@ -128,13 +128,26 @@ the commit message input and **Commit**, and any inline git error. A clean
 index renders "No changed Doorstop-managed files". A response flagged
 truncated by the host keeps the honest counts but suppresses the per-file rows
 AND the per-file actions — unreported paths past the cap must never render as
-if known (the XSS structural gate the item-row chips share).
+if known (the XSS structural gate the item-row chips share). Below the
+controls the view renders the last run's detail body
+(`renderStatusBarBody`) whenever that run's detail is git-scoped — a git
+op's outcome narration or a review→commit line (`lastRunDetailView`); every
+other run's body renders in the Run view, never in both. The detail body is
+the one part that does NOT depend on the git status, so it renders in **every**
+state of the table — above all `no-git`: a review run with `commitAfterReview`
+on a workspace that is not a git repository narrates
+`commit: skipped (not a git repository)` here, which is that record's only
+home.
 
 ### 7.5 Run view
 
-**Run validation** and **Publish HTML**, followed by the last run's expanded
-body — the same body the status bar expands (one render function, two sites).
-Before the first run it says "No run yet". Both buttons are the only entry
+**Run validation** and **Publish HTML**, followed by the last run's detail
+body (`renderStatusBarBody`, the same function the Git view reuses — one
+render function, two sites, chosen by `lastRunDetailView`).
+Before the first run it says "No run yet". When the last run's detail is
+git-scoped, this view renders neither the body nor nothing: it says the detail
+is git-scoped and renders in the Git view, so the included record is always
+narrated exactly once. Both buttons are the only entry
 points: the toolbar no longer carries them. Publish asks for confirmation when
 the host exposes `window.confirm` and sets the `confirmation skipped` notice
 instead when it does not (sandboxed hosts), so the action is never silently
@@ -142,13 +155,18 @@ dropped.
 
 ### 7.6 Status bar and deep links
 
-- **Status bar** — the single run-feedback surface, rendered at the bottom of
-  every view area: status (ok / failed / killed / error), duration, exit code
-  and signal where they apply, and a **Dismiss** action. Expansion is
-  content-driven: a run with output, an error or a review-commit line
-  auto-expands; a run with nothing to show stays collapsed, and the next run
-  with output re-expands it. Captured stdout/stderr are `<pre>` blocks;
-  killed runs keep partial output.
+- **Status bar** — a ONE-LINE summary of the last run, rendered at the bottom
+  of every view area: status (ok / failed / killed / error) plus
+  `title · durationMs [· exit N] [· signal]`. It never renders output and has
+  no expand/collapse state and no **Dismiss**. When the run has something to
+  show (stdout/stderr, a backend error, a commit narration), the bar grows a
+  navigation-only link — `Output in Run view` for validate/publish/review
+  output, `Output in Git view` for git-op and commit narration — that opens
+  the view already rendering that body; a run with nothing to show renders
+  just badge + meta. Captured stdout/stderr are `<pre>` blocks there; killed
+  runs keep partial output (prefer the terminal for long publishes). The
+  record itself is replaced by the next run (the controller's `dismissRun()`
+  still clears it programmatically).
 - **Deep links** — the panel reads and writes the host's panel navigation
   query: `uid` (item), `doc` (document), `filter` (state filter), `search`
   (search box), `view` (view area), plus `file`, which the HOST writes when a
@@ -196,7 +214,8 @@ controller exists for the selected workspace (the machine + project +
 workspace identity key the panel registry uses), and it dispatches into THAT
 controller's `runDoorstop({ op: "validate" }, "Doorstop: validate")` — the same
 single choke point the Run view's button uses (§8.4). Its output therefore
-lands in the panel's status bar and Run view, the panel rescans on success,
+lands in the panel's Run view (summarised by the one-line status bar), the
+panel rescans on success,
 and a panel-initiated run in flight refuses the palette action through the
 same in-flight gate. No shortcut is claimed: `mod+shift+d` is refresh and the
 collision-checked map is crowded, so the action is palette-reachable only.
@@ -221,9 +240,9 @@ methods, so the run-in-flight invariant has one gate (§8.4).
 ### 8.3 Run, publish, and git actions
 
 - **Validate** — paired: `doorstop.run` `{ op: "validate" }`, structured
-  output in the status bar and Run view; unpaired: plain `doorstop` through
-  `terminal.runCommand()` in the workspace terminal. On a successful run the
-  panel invalidates and rescans.
+  output in the Run view (summarised by the status bar); unpaired: plain
+  `doorstop` through `terminal.runCommand()` in the workspace terminal. On a
+  successful run the panel invalidates and rescans.
 - **Publish** — `doorstop.run` `{ op: "publish", target }` (pair) or the
   equivalent terminal command; the target comes from the workspace setting
   `publish.target` (default `./public`) and is shell-quoted in the terminal
@@ -249,7 +268,7 @@ methods, so the run-in-flight invariant has one gate (§8.4).
 - **Review→commit pipeline** (`commitAfterReview`, default false, paired
   only) — after `doorstop review <uid>` exits 0 the backend records a
   pathspec-limited git commit of the item file with the conforming message
-  `doorstop: review <uid>`; the status bar adds one narration line
+  `doorstop: review <uid>`; the Git view adds one narration line
   (`commit: <short-sha>` / `clean (already committed)` / `skipped (<reason>)` /
   `failed — <stderr excerpt>`) that never changes the review run's ok/failed
   badge. The commit is what the **Changes since review** baseline greps for.

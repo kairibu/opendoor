@@ -92,6 +92,39 @@ describe("DoorstopPanelBodyElement (git view, plan-view-tabs D3)", () => {
     expect(view?.querySelector<HTMLButtonElement>(".doorstop-git-retry")?.textContent).toContain("Re-check");
   });
 
+  it("renders the git-scoped last-run narration even in the no-git state", async () => {
+    // A review→commit run on a workspace that is not a git repository commits
+    // `skipped` — `lastRunDetailView` routes that record to the Git view, so
+    // the view must render it in EVERY state, not only `ready` (the Run view
+    // is gated the other way, so no-git is this record's only home).
+    const backend = vi.fn((operation: string) =>
+      operation === DOORSTOP_GIT_STATUS_OPERATION
+        ? Promise.resolve({ git: false, staged: 0, dirty: 0, files: [] } as DoorstopGitStatusResponse)
+        : Promise.resolve(makeRunResponse()),
+    );
+    const { body, controller, context } = await mountGitBody(backend);
+    controller.commitRun({
+      op: "review",
+      title: "Doorstop: review REQ0001",
+      status: "ok",
+      exitCode: 0,
+      signal: null,
+      stdout: "reviewed REQ0001",
+      stderr: "",
+      stdoutTruncated: false,
+      stderrTruncated: false,
+      durationMs: 40,
+      at: Date.now(),
+      commit: { status: "skipped" },
+    });
+    await openGitView(body, controller, context);
+    const view = body.shadowRoot?.querySelector(".doorstop-git-view");
+    expect(view?.querySelector(".doorstop-standalone")?.textContent).toContain("Not a git repository");
+    expect(view?.querySelector(".doorstop-last-run-commit")?.textContent).toContain("commit: skipped");
+    // Exactly one home for the record: the Run view narrates nothing of it.
+    expect(body.shadowRoot?.querySelector(".doorstop-run-view .doorstop-last-run")).toBeNull();
+  });
+
   it("renders the error state with the parsed message and a Retry that refetches", async () => {
     let fail = true;
     const backend = vi.fn((operation: string) =>
@@ -333,6 +366,60 @@ describe("DoorstopPanelBodyElement (git view, plan-view-tabs D3)", () => {
       expect(backend).toHaveBeenCalledWith(DOORSTOP_GIT_COMMIT_OPERATION, { message: "Land the strip" });
 
       expect(input.value).toBe("");
+    });
+
+    it("renders the commit narration in the Git view after a successful commit", async () => {
+      const backend = vi.fn((operation: string) =>
+        operation === DOORSTOP_GIT_STATUS_OPERATION
+          ? Promise.resolve(makeGitStatusResponse())
+          : operation === DOORSTOP_GIT_COMMIT_OPERATION
+            ? Promise.resolve({ status: "committed", sha: "abc1234" })
+            : Promise.resolve(makeRunResponse()),
+      );
+      const { body, controller, context } = await mountGitBody(backend);
+      await openGitView(body, controller, context);
+      const input = body.shadowRoot?.querySelector<HTMLInputElement>(".doorstop-git-commit-input");
+      if (input === undefined || input === null) throw new Error("no commit input");
+      input.value = "Land the strip";
+      input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+      await flushMicro(body);
+      body.shadowRoot?.querySelector<HTMLButtonElement>(".doorstop-git-commit-button")?.click();
+      await flushMicro(body);
+      bindBody(body, controller, context);
+      await flushMicro(body);
+
+      // The status bar is summary-only; the git narration renders here, in the
+      // Git view (`lastRunDetailView` routes commit-carrying runs to "git").
+      expect(body.shadowRoot?.querySelector(".doorstop-status-bar .doorstop-last-run")).toBeNull();
+      expect(
+        body.shadowRoot?.querySelector(".doorstop-git-view .doorstop-last-run-commit")?.textContent,
+      ).toBe("committed abc1234");
+    });
+
+    it("renders no last-run body for a run whose detail belongs to the Run view", async () => {
+      const backend = vi.fn((operation: string) =>
+        operation === DOORSTOP_GIT_STATUS_OPERATION
+          ? Promise.resolve(makeGitStatusResponse())
+          : Promise.resolve(makeRunResponse()),
+      );
+      const { body, controller, context } = await mountGitBody(backend);
+      // A plain validate run: no commit, no git op → detail home is the Run
+      // view, so the Git view renders NO last-run body at all.
+      controller.commitRun({
+        op: "validate",
+        title: "Doorstop: validate",
+        status: "ok",
+        exitCode: 0,
+        signal: null,
+        stdout: "Validated 4 items.",
+        stderr: "",
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        durationMs: 12,
+        at: Date.now(),
+      });
+      await openGitView(body, controller, context);
+      expect(body.shadowRoot?.querySelector(".doorstop-git-view .doorstop-last-run")).toBeNull();
     });
 
     it("Escape clears the commit input and the inline error", async () => {

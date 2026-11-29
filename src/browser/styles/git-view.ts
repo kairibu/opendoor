@@ -14,6 +14,14 @@ export const gitViewStyles = css`
           gap: 8px;
         }
 
+        /* The git-run/commit detail body (renderStatusBarBody) renders here
+           — the Git view is the detail home for git ops and commit narration,
+           so it owns the room (no panel-max-height cap any more). */
+        .doorstop-git-view .doorstop-last-run {
+          border-top: 1px solid var(--pi-border-muted);
+          flex: 0 0 auto;
+        }
+
         .doorstop-git-view-head {
           display: flex;
           flex-wrap: wrap;

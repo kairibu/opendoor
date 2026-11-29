@@ -4,7 +4,8 @@
 // plan-view-tabs D4 + B2): the validate/publish controls (the ONLY control
 // site since B2 moved them out of the toolbar), the confirm flow, the publish
 // target/quoting behavior (moved here from project-actions.test.ts with the
-// controls), and the last run's expanded output reusing the status-bar body.
+// controls), and the last run's output body (reused from the status-bar
+// section, gated by `lastRunDetailView`).
 // Shared scaffolding lives in ../doorstop-panel-element-test-support.ts.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -172,14 +173,14 @@ describe("DoorstopPanelBodyElement (run view, plan-view-tabs D4)", () => {
     );
 
     // The peer path dispatch (the same runDoorstop choke point the toolbar
-    // uses): a validate run lands and mirrors back as the expanded output.
+    // uses): a validate run lands and mirrors back as the view's detail body.
     view?.querySelector<HTMLButtonElement>(".doorstop-run-validate")?.click();
     await settle();
     bindBody(body, controller, context);
     await flushMicro(body);
     expect(controller.lastRun).toMatchObject({ op: "validate", status: "ok" });
-    // The expanded body REUSES renderStatusBarBody: the same output surface
-    // the bottom bar renders, now inside the Run view.
+    // The body REUSES renderStatusBarBody (shared with the Git view; the
+    // status bar itself is summary-only): one output surface, one record.
     expect(body.shadowRoot?.querySelector(".doorstop-run-view .doorstop-last-run")).not.toBeNull();
     expect(body.shadowRoot?.querySelector(".doorstop-run-view .doorstop-last-run-pre")?.textContent).toContain(
       "Validated 4 items.",
@@ -225,6 +226,36 @@ describe("DoorstopPanelBodyElement (run view, plan-view-tabs D4)", () => {
     body.shadowRoot?.querySelector<HTMLButtonElement>(".doorstop-run-view .doorstop-run-publish")?.click();
     await flushMicro(body);
     expect((body as DoorstopPanelBodyElement & BodyShell).confirmSkipped).toBe(true);
+  });
+
+  it("renders NO last-run body for a git-scoped run, only a pointer at the Git view", async () => {
+    const backend = withGitStatusBackend(() => Promise.resolve(makeRunResponse()));
+    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()), {
+      peer: backend,
+      provider: opendoorProvider,
+    });
+    // A stage run's outcome narration is git detail: `lastRunDetailView`
+    // routes it to the Git view, so the Run view must NOT narrate it too (the
+    // one-record-one-view invariant) — it says where the detail went instead.
+    controller.commitRun({
+      op: "git-stage",
+      title: "Doorstop: stage",
+      status: "ok",
+      exitCode: null,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      stdoutTruncated: false,
+      stderrTruncated: false,
+      durationMs: 8,
+      at: Date.now(),
+      commit: { status: "staged", staged: 2 },
+    });
+    await openView(body, controller, context, "run");
+    const view = body.shadowRoot?.querySelector(".doorstop-run-view");
+    expect(view?.querySelector(".doorstop-last-run")).toBeNull();
+    expect(view?.querySelector(".doorstop-last-run-commit")).toBeNull();
+    expect(view?.querySelector(".doorstop-run-view-note")?.textContent).toContain("Git view");
   });
 
   it("renders the no-run note before any run and disables the actions while a run is in flight", async () => {

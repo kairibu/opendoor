@@ -19,7 +19,6 @@ import type { DoorstopWorkspaceResult } from "./doorstop-panel.js";
 import {
   gitStatusFilesByPath,
   gitStatusFilesTruncated,
-  lastRunHasMessage,
   type DoorstopPanelView,
 } from "./doorstop-panel-view-model.js";
 import { renderProjectActions } from "./sections/project-actions.js";
@@ -161,13 +160,6 @@ function defineDoorstopPanelBodyElement(): void {
       @state()
       confirmSkipped = false;
 
-      /** section-API: element-local output expansion — the controller has no
-       *  expansion concept. */
-      @state()
-      statusExpanded = false;
-
-      private lastExpandedRun: DoorstopLastRunView | undefined;
-
       /** section-API: the detail-pane action row's free-text Link target input. */
       readonly linkInputRef: Ref<HTMLInputElement> = createRef<HTMLInputElement>();
       /** section-API: the toolbar's commit-message input. */
@@ -196,16 +188,6 @@ function defineDoorstopPanelBodyElement(): void {
         // The Ask-agent menu is scoped to one item.
         if (changedProperties.has("selectedUid")) {
           this.askMenuOpen = false;
-        }
-        if (changedProperties.has("lastRun")) {
-          const lastRun = this.lastRun;
-          if (lastRun === undefined) {
-            this.lastExpandedRun = undefined;
-            this.statusExpanded = false;
-          } else if (lastRun !== this.lastExpandedRun) {
-            this.lastExpandedRun = lastRun;
-            this.statusExpanded = lastRunHasMessage(lastRun);
-          }
         }
         // Initial mount (`previous === undefined`) is skipped:
         // connectedCallback already connected.
