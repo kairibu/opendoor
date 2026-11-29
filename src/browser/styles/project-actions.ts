@@ -56,52 +56,9 @@ export const projectActionsStyles = css`
           height: 14px;
         }
 
-        .doorstop-docs {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 5px;
-        }
-
-        .doorstop-doc-chip {
-          border-radius: 999px;
-          padding: 2px 9px;
-          font-size: 13px;
-        }
-
-        .doorstop-doc-chip.is-selected {
-          border-color: var(--pi-accent);
-          background: var(--pi-selection-bg);
-          color: var(--pi-accent);
-        }
-
-        .doorstop-doc-arrow {
-          color: var(--pi-muted);
-          font-size: 12px;
-        }
-
-        .doorstop-doc-count {
-          color: var(--pi-muted);
-          font-size: 12px;
-        }
-
-        .doorstop-dot {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-          flex: 0 0 auto;
-        }
-
-        .doorstop-dot-ok {
-          background: var(--pi-success);
-        }
-
-        .doorstop-dot-unreviewed {
-          background: var(--pi-warning);
-        }
-
-        .doorstop-dot-suspect {
-          background: var(--pi-danger);
+        .doorstop-doc-filter {
+          min-width: 0;
+          max-width: 240px;
         }
 
         /* --- the right-bound tab strip --- */

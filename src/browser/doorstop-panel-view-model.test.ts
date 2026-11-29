@@ -108,7 +108,7 @@ describe("suspectParentItems and filteredItems (pure selection helpers)", () => 
     ]);
     expect(filteredItems(index, undefined, "suspect-link", "").map((item) => item.uid)).toEqual(["REQ0002"]);
     expect(filteredItems(index, undefined, "reviewed", "").map((item) => item.uid)).toEqual(["REQ0001"]);
-    // The empty string sentinel (the "All" chip's selectDocument("")) means all.
+    // The empty string sentinel (the default "All" option's selectDocument("")) means all.
     expect(filteredItems(index, "", undefined, "").map((item) => item.uid)).toHaveLength(4);
     // Search over UID, header, and text.
     expect(filteredItems(index, undefined, undefined, "REQ0002").map((item) => item.uid)).toEqual(["REQ0002"]);

@@ -183,9 +183,9 @@ The tab strip is the panel's primary area selector. The selected area is a
 deep link through the panel's `view` navigation key (absent or junk → Items), so
 reload and back/forward restore it, and each tab carries an informed badge:
 
-- **Items** (default) — the filter row (document chips with counts and aggregate
-  state dots, the state filter, the search box), the keyboard-operable item list,
-  and the detail pane below it. No badge: the workspace label `doorstop-status`
+- **Items** (default) — the filter row (document dropdown with counts and All
+  as the default, the state filter, the search box), the keyboard-operable item
+  list, and the detail pane below it. No badge: the workspace label `doorstop-status`
   already owns requirement health.
 - **Findings** — the plugin-computed findings and diagnostics (error > warning >
   info). They are informational: **Run validation** in the Run view gives the

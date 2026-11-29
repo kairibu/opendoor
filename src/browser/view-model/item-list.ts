@@ -83,7 +83,7 @@ export function documentStateDots(
 }
 
 /** `documentPrefix` `""` (the sentinel `selectDocument("")` writes for the
- *  "All" chip) and `undefined` both mean "all documents". */
+ *  default "All" option) and `undefined` both mean "all documents". */
 export function filteredItems(
   index: DoorstopIndex,
   documentPrefix: string | undefined,

@@ -49,9 +49,10 @@ describe("DoorstopPanelBodyElement (toolbar + empty/loading/error/stale states)"
     // The empty state offers the agent-driven setup affordance when a panel
     // context is bound.
     expect(root.querySelector(".doorstop-setup")).not.toBeNull();
-    // The toolbar still offers a lone "All" chip.
-    expect(root.querySelectorAll(".doorstop-doc-chip")).toHaveLength(1);
-    expect(root.querySelector(".doorstop-doc-prefix")?.textContent).toBe("All");
+    // The filters still offer a lone "All" document option, selected by default.
+    const docOptions = [...root.querySelectorAll<HTMLOptionElement>(".doorstop-doc-filter option")];
+    expect(docOptions.map((option) => option.textContent)).toEqual(["All (0)"]);
+    expect(root.querySelector<HTMLSelectElement>(".doorstop-doc-filter")?.value).toBe("");
   });
 
   it("inserts the /opendoor-setup dispatch command and focuses the editor when the empty state's button is clicked", async () => {
@@ -109,44 +110,34 @@ describe("DoorstopPanelBodyElement (toolbar + empty/loading/error/stale states)"
     expect(body.shadowRoot?.querySelector(".doorstop-stale")).toBeNull();
   });
 
-  it("renders the document tree chips with counts + dots; clicks filter the list; All clears it", async () => {
+  it("renders document options with counts; selection filters the list; All clears it", async () => {
     const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
 
-    // REQ has a reviewed item + an unreviewed suspect item; TST two unreviewed items.
-    const chips = [...root.querySelectorAll<HTMLElement>(".doorstop-doc-chip")];
-    expect(chips.map((chip) => chip.querySelector(".doorstop-doc-prefix")?.textContent)).toEqual(["All", "REQ", "TST"]);
-    const reqChip = chips[1];
-    const tstChip = chips[2];
-    if (reqChip === undefined || tstChip === undefined) throw new Error("chips");
-    expect(reqChip.textContent).toContain("REQ");
-    expect(reqChip.textContent).toContain("2");
-    expect(tstChip.textContent).toContain("← REQ"); // tree edge from config.parent
-    expect(tstChip.textContent).toContain("TST");
-    // Dots: REQ → unreviewed + suspect; TST → unreviewed.
-    expect([...reqChip.querySelectorAll(".doorstop-dot")].map((dot) => dot.className)).toEqual([
-      "doorstop-dot doorstop-dot-unreviewed",
-      "doorstop-dot doorstop-dot-suspect",
-    ]);
-    expect([...tstChip.querySelectorAll(".doorstop-dot")].map((dot) => dot.className)).toEqual([
-      "doorstop-dot doorstop-dot-unreviewed",
-    ]);
+    let select = root.querySelector<HTMLSelectElement>(".doorstop-doc-filter");
+    if (select === null) throw new Error("document filter");
+    expect([...select.options].map((option) => option.value)).toEqual(["", "REQ", "TST"]);
+    expect([...select.options].map((option) => option.textContent)).toEqual(["All (4)", "REQ (2)", "← REQ TST (2)"]);
+    expect(select.value).toBe("");
 
     // All items are listed before any filter.
     expect(root.querySelectorAll(".doorstop-item-row")).toHaveLength(4);
 
-    // Clicking the REQ chip filters the list to REQ items.
-    reqChip.click();
+    // Selecting REQ filters the list to REQ items.
+    select.value = "REQ";
+    select.dispatchEvent(new Event("change"));
     expect(controller.selectedDocumentPrefix).toBe("REQ");
     bindBody(body, controller, context);
     await flushMicro(body);
     const uidCells = [...root.querySelectorAll(".doorstop-item-uid")].map((cell) => cell.textContent);
     expect(uidCells).toEqual(["REQ0001", "REQ0002"]);
 
-    // The "All" chip clears the document filter.
-    const allChip = root.querySelector<HTMLElement>('.doorstop-doc-chip[data-prefix=""]');
-    allChip?.click();
+    // The default "All" option clears the document filter.
+    select = root.querySelector<HTMLSelectElement>(".doorstop-doc-filter");
+    if (select === null) throw new Error("document filter");
+    select.value = "";
+    select.dispatchEvent(new Event("change"));
     expect(controller.selectedDocumentPrefix).toBe("");
     bindBody(body, controller, context);
     await flushMicro(body);
@@ -315,13 +306,13 @@ describe("DoorstopPanelBodyElement (layout sections: actions / filters / item ac
     }
     const viewerChildren = [...viewer.children];
     expect(viewerChildren.indexOf(filters)).toBeLessThan(viewerChildren.indexOf(split));
-    // The filter row owns the doc chips, the state filter, and the search.
-    expect(filters.querySelector(".doorstop-doc-chip")).not.toBeNull();
+    // The filter row owns the document dropdown, state filter, and search.
+    expect(filters.querySelector(".doorstop-doc-filter")).not.toBeNull();
     expect(filters.querySelector(".doorstop-state-filter")).not.toBeNull();
     expect(filters.querySelector(".doorstop-search")).not.toBeNull();
     // The project-actions row no longer carries any of them.
     const actions = root.querySelector(".doorstop-project-actions");
-    expect(actions?.querySelector(".doorstop-doc-chip")).toBeNull();
+    expect(actions?.querySelector(".doorstop-doc-filter")).toBeNull();
     expect(actions?.querySelector(".doorstop-state-filter")).toBeNull();
     expect(actions?.querySelector(".doorstop-search")).toBeNull();
   });

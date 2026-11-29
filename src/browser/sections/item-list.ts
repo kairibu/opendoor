@@ -16,7 +16,7 @@ import type { DoorstopPanelSectionsApi } from "../doorstop-panel-section-host.js
 import { type DoorstopDocumentConfig, type DoorstopIndex, type ItemRecord, type ItemStateKey } from "../../doorstop-contract.js";
 import type { DoorstopGitStatusFile } from "../../doorstop-backend-contract.js";
 import type { DoorstopWorkspaceResult } from "../doorstop-panel.js";
-import { ALL_DOCUMENTS_LABEL, documentStateDots, dotTitle, doorstopShowAdditionalAttribute, EMPTY_WORKSPACE_MESSAGE, filteredItems, FINDINGS_EMPTY_HINT, FINDINGS_EMPTY_MESSAGE, FINDINGS_PLUGIN_LOCAL_NOTE, findingsCountText, findingsViewCounts, findingsViewRows, GIT_CHIP_LABELS, gitChipKind, itemExcerpt, itemGitState, itemStageable, itemTextRow, itemUnstageable, shownAttributeRows, STATE_CHIP_LABELS, stateChipKind, type FindingsViewRow } from "../doorstop-panel-view-model.js";
+import { ALL_DOCUMENTS_LABEL, doorstopShowAdditionalAttribute, EMPTY_WORKSPACE_MESSAGE, filteredItems, FINDINGS_EMPTY_HINT, FINDINGS_EMPTY_MESSAGE, FINDINGS_PLUGIN_LOCAL_NOTE, findingsCountText, findingsViewCounts, findingsViewRows, GIT_CHIP_LABELS, gitChipKind, itemExcerpt, itemGitState, itemStageable, itemTextRow, itemUnstageable, shownAttributeRows, STATE_CHIP_LABELS, stateChipKind, type FindingsViewRow } from "../doorstop-panel-view-model.js";
 import { renderDetail } from "./detail-pane.js";
 import { renderGitView } from "./git-view.js";
 import { renderRunView } from "./run-view.js";
@@ -27,10 +27,17 @@ const DEFAULT_STATE_KEY: ItemStateKey = "normative";
 export function renderListFilters(host: DoorstopPanelSectionsApi, result: DoorstopWorkspaceResult): TemplateResult {
   return html`
     <section class="doorstop-list-filters">
-      <div class="doorstop-docs" role="list" aria-label="Doorstop documents">
-        ${renderDocumentChip(host, undefined, result)}
-        ${result.index.documents.map((document) => renderDocumentChip(host, document, result))}
-      </div>
+      <select
+        class="doorstop-doc-filter"
+        aria-label="Filter by document"
+        @change=${(event: Event) => {
+          const select = event.currentTarget as HTMLSelectElement;
+          host.controller?.selectDocument(select.value);
+        }}
+      >
+        ${renderDocumentOption(host, undefined, result)}
+        ${result.index.documents.map((document) => renderDocumentOption(host, document, result))}
+      </select>
       <select class="doorstop-state-filter" aria-label="Filter by state" @change=${(event: Event) => onStateFilterChange(host, event)}>
         <option value="" .selected=${host.stateFilter === undefined}>All states</option>
         ${Object.entries(STATE_CHIP_LABELS).map(
@@ -50,7 +57,7 @@ export function renderListFilters(host: DoorstopPanelSectionsApi, result: Doorst
   `;
 }
 
-export function renderDocumentChip(
+export function renderDocumentOption(
   host: DoorstopPanelSectionsApi,
   document: DoorstopDocumentConfig | undefined,
   result: DoorstopWorkspaceResult,
@@ -60,25 +67,15 @@ export function renderDocumentChip(
     document === undefined
       ? result.index.items.length
       : result.index.items.filter((item) => item.documentPrefix === document.prefix).length;
-  const dots = document === undefined ? [] : documentStateDots(document, result.index.items);
   const selected =
     document === undefined
       ? host.selectedDocumentPrefix === undefined || host.selectedDocumentPrefix === ""
       : host.selectedDocumentPrefix === document.prefix;
-  return html`
-    <button
-      type="button"
-      role="listitem"
-      class=${classMap({ "doorstop-doc-chip": true, "is-selected": selected })}
-      data-prefix=${document?.prefix ?? ""}
-      @click=${() => { host.controller?.selectDocument(document?.prefix ?? ""); }}
-    >
-      ${document?.parentPrefix === undefined ? nothing : html`<span class="doorstop-doc-arrow">← ${document.parentPrefix}</span>`}
-      <span class="doorstop-doc-prefix">${prefix}</span>
-      <span class="doorstop-doc-count">${String(count)}</span>
-      ${dots.map((dot) => html`<span class=${`doorstop-dot doorstop-dot-${dot}`} title=${dotTitle(dot)}></span>`)}
-    </button>
-  `;
+  // Native option text: the parent arrow and count survive the chip → select
+  // conversion, while the state dots stay in each item row (native <option>
+  // elements cannot contain the chips' markup).
+  const label = `${document?.parentPrefix === undefined ? "" : `← ${document.parentPrefix} `}${prefix} (${String(count)})`;
+  return html`<option value=${document?.prefix ?? ""} .selected=${selected}>${label}</option>`;
 }
 
 export function renderViewer(host: DoorstopPanelSectionsApi): TemplateResult {

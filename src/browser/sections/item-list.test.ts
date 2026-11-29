@@ -432,7 +432,7 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     // Items is the default view, with the toolbar toggle present.
     expect(root.querySelector(".doorstop-view-toggle")).not.toBeNull();
     expect(root.querySelector(".doorstop-item-row")).not.toBeNull();
-    expect(root.querySelector(".doorstop-doc-chip")).not.toBeNull();
+    expect(root.querySelector(".doorstop-doc-filter")).not.toBeNull();
     expect(root.querySelector(".doorstop-state-filter")).not.toBeNull();
     expect(root.querySelector(".doorstop-search")).not.toBeNull();
     expect(root.querySelector(".doorstop-findings-view")).toBeNull();
@@ -446,7 +446,7 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     // Findings view replaces the item layout; docs/filters/search hide.
     expect(root.querySelector(".doorstop-findings-view")).not.toBeNull();
     expect(root.querySelector(".doorstop-item-row")).toBeNull();
-    expect(root.querySelector(".doorstop-doc-chip")).toBeNull();
+    expect(root.querySelector(".doorstop-doc-filter")).toBeNull();
     expect(root.querySelector(".doorstop-state-filter")).toBeNull();
     expect(root.querySelector(".doorstop-search")).toBeNull();
     expect(findingsTab?.getAttribute("aria-selected")).toBe("true");
@@ -485,13 +485,13 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     let search = root.querySelector<HTMLInputElement>(".doorstop-search");
     expect(select?.value).toBe("suspect-link");
     expect(search?.value).toBe("REQ0002");
-    expect(root.querySelector('.doorstop-doc-chip[data-prefix="REQ"]')?.classList.contains("is-selected")).toBe(true);
+    expect(root.querySelector<HTMLOptionElement>('.doorstop-doc-filter option[value="REQ"]')?.selected).toBe(true);
 
     // The findings view removes the items-only controls entirely…
     await openView(body, controller, context, "findings");
     expect(root.querySelector(".doorstop-state-filter")).toBeNull();
     expect(root.querySelector(".doorstop-search")).toBeNull();
-    expect(root.querySelector(".doorstop-doc-chip")).toBeNull();
+    expect(root.querySelector(".doorstop-doc-filter")).toBeNull();
 
     // …and back in Items the re-created controls still reflect every filter.
     // happy-dom does not recompute a freshly re-created <select>'s value when
@@ -507,7 +507,7 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     expect(body.search).toBe("REQ0002");
     expect(body.selectedDocumentPrefix).toBe("REQ");
     expect(search?.value).toBe("REQ0002");
-    expect(root.querySelector('.doorstop-doc-chip[data-prefix="REQ"]')?.classList.contains("is-selected")).toBe(true);
+    expect(root.querySelector<HTMLOptionElement>('.doorstop-doc-filter option[value="REQ"]')?.selected).toBe(true);
     // The re-created <select> carries the preserved stateFilter through the
     // real change path, and the preserved filters still drive the item list.
     if (select === null) throw new Error("select");

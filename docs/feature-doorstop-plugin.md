@@ -48,7 +48,7 @@ controls have no toolbar duplicates: each has exactly one control site.
 
 ### 7.2 Items view
 
-- **Filter row** — document chips (prefix, item count, aggregate state dots;
+- **Filter row** — document dropdown (All by default; prefix, item count and
   a parent-document arrow where applicable), the state filter dropdown, and
   the search box. All three are controller state and deep-linked (§7.6).
 - **Item list** — a `role="listbox"` of `role="option"` rows: level, UID,
