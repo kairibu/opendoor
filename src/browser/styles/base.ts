@@ -20,8 +20,14 @@ export const baseStyles = css`
            shared-UI control (adopted through "stylesheet-integration"): it must
            keep the host's square, gapless toolbar look instead of inheriting
            the rounded card below. Run-view/Git-view/Ask-menu controls carry no
-           "ui-button" class and are visually untouched. */
-        button:not(.ui-button) {
+           "ui-button" class and are visually untouched.
+
+           :where(...) keeps this reset at ZERO specificity. Without it,
+           button:not(.ui-button) (0,1,1) beats component class rules such as
+           .doorstop-item-row (0,1,0), destroying the row's grid layout and
+           re-adding the button border/background this reset is meant to
+           provide only as a fallback. */
+        :where(button:not(.ui-button)) {
           display: inline-flex;
           align-items: center;
           gap: 5px;
