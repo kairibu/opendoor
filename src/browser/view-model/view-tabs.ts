@@ -36,12 +36,13 @@ export interface ViewTabCounts {
   lastRunStatus: DoorstopLastRunView["status"] | undefined;
 }
 
-/** The four tab labels, in strip order (the renderViewToggle order). */
+/** The four tab labels, keyed by view (the strip ORDER lives in
+ *  renderViewToggle: Items, Git, Run, Findings). */
 export const VIEW_TAB_LABELS: Record<DoorstopPanelView, string> = {
   items: "Items",
   findings: "Findings",
   git: "Git",
-  run: "Run",
+  run: "Doorstop",
 };
 
 /** Count the tab badges from the render inputs. `result` may be `undefined`

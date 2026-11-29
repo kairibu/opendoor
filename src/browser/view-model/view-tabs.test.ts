@@ -48,12 +48,12 @@ describe("doorstopPanelViewFrom (deep-link view fallback, plan-view-tabs D1)", (
 });
 
 describe("VIEW_TAB_LABELS", () => {
-  it("labels every view exactly once, in strip order", () => {
-    expect(Object.keys(VIEW_TAB_LABELS)).toEqual(["items", "findings", "git", "run"]);
+  it("labels every view exactly once (the strip ORDER lives in renderViewToggle)", () => {
+    expect(Object.keys(VIEW_TAB_LABELS).sort()).toEqual(["findings", "git", "items", "run"].sort());
     expect(VIEW_TAB_LABELS.items).toBe("Items");
     expect(VIEW_TAB_LABELS.findings).toBe("Findings");
     expect(VIEW_TAB_LABELS.git).toBe("Git");
-    expect(VIEW_TAB_LABELS.run).toBe("Run");
+    expect(VIEW_TAB_LABELS.run).toBe("Doorstop");
   });
 });
 
@@ -118,6 +118,6 @@ describe("viewTabCounts (informed badges, plan-view-tabs D2)", () => {
 
   it("the labels type covers exactly the four views (compile-time completeness witness)", () => {
     const views: readonly DoorstopPanelView[] = ["items", "findings", "git", "run"];
-    expect(views.map((view) => VIEW_TAB_LABELS[view])).toEqual(["Items", "Findings", "Git", "Run"]);
+    expect(views.map((view) => VIEW_TAB_LABELS[view])).toEqual(["Items", "Findings", "Git", "Doorstop"]);
   });
 });

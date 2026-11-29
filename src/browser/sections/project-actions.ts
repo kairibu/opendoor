@@ -10,8 +10,9 @@
  * keeps only the slim status chip that navigates to the Git view.
  * Phase B2: the run controls (Run validation / Publish HTML) moved into
  * `sections/run-view.ts` — the toolbar is the slim identity + navigation row
- * (title, tab strip, stale chip, Refresh, the publish-scoped confirmation
- * notice, and the git chip); the run actions live in the Run view.
+ * (title, tab strip, stale chip, the publish-scoped confirmation notice,
+ * the git chip, and the icon-only Refresh button last on the right); the
+ * run actions live in the Run view.
  */
 
 import { html, nothing, type TemplateResult } from "lit";
@@ -37,8 +38,9 @@ export function renderProjectActions(host: DoorstopPanelSectionsApi): TemplateRe
       <div class="doorstop-toolbar-actions">
         ${host.stale ? html`<button type="button" class="doorstop-stale" title="Doorstop ran or files changed behind the panel — click to rescan" @click=${() => onRefreshClick(host)}>stale — refresh</button>` : nothing}
         ${host.confirmSkipped ? html`<span class="doorstop-muted doorstop-confirm-skipped" title="No confirmation dialog is available in this environment — publishing proceeded without one">confirmation skipped — publishing</span>` : nothing}
-        <button type="button" class="doorstop-refresh" title="Re-read the workspace" @click=${() => onRefreshClick(host)}>${refreshIconSvg}Refresh</button>
         ${renderGitStatus(host)}
+        <!-- Icon-only Refresh, last (right-most) in the toolbar row. -->
+        <button type="button" class="doorstop-refresh" title="Re-read the workspace" aria-label="Refresh" @click=${() => onRefreshClick(host)}>${refreshIconSvg}</button>
       </div>
     </section>
   `;
@@ -53,20 +55,15 @@ export function renderProjectActions(host: DoorstopPanelSectionsApi): TemplateRe
  * click goes through `controller.setView` — the controller owns the view
  * since D1 (deep-linked through the `view` key; the element's `view`
  * property is only its mirror).
+ *
+ * Strip order (user request): Items, Git, Run ("Doorstop"), Findings — the
+ * everyday views first, the exception report last.
  */
 export function renderViewToggle(host: DoorstopPanelSectionsApi): TemplateResult {
   const counts = viewTabCounts(host.result, host.gitStatusView, host.lastRun);
   return html`
     <div class="doorstop-view-toggle" role="tablist" aria-label="Requirements panel view">
       ${renderViewTab(host, "items", "Item list and detail")}
-      ${renderViewTab(
-        host,
-        "findings",
-        counts.findingsTitle === "" ? "Validation findings" : counts.findingsTitle,
-        counts.findings === 0
-          ? nothing
-          : html`<span class="doorstop-view-tab-badge doorstop-view-tab-badge-danger">${String(counts.findings)}</span>`,
-      )}
       ${renderViewTab(
         host,
         "git",
@@ -84,6 +81,14 @@ export function renderViewToggle(host: DoorstopPanelSectionsApi): TemplateResult
         counts.lastRunStatus === undefined
           ? nothing
           : html`<span class=${`doorstop-view-tab-dot doorstop-view-tab-dot-${counts.lastRunStatus}`} title=${`Last run: ${counts.lastRunStatus}`}></span>`,
+      )}
+      ${renderViewTab(
+        host,
+        "findings",
+        counts.findingsTitle === "" ? "Validation findings" : counts.findingsTitle,
+        counts.findings === 0
+          ? nothing
+          : html`<span class="doorstop-view-tab-badge doorstop-view-tab-badge-danger">${String(counts.findings)}</span>`,
       )}
     </div>
   `;

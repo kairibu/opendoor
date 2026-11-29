@@ -167,7 +167,7 @@ describe("DoorstopPanelBodyElement (view tab strip, plan-view-tabs Phase A D1/D2
       const badge = tab.querySelector(".doorstop-view-tab-badge");
       return badge === null ? full.trim() : full.replace(badge.textContent ?? "", "").trim();
     };
-    expect([...tabs].map(tabLabel)).toEqual(["Items", "Findings", "Git", "Run"]);
+    expect([...tabs].map(tabLabel)).toEqual(["Items", "Git", "Doorstop", "Findings"]);
     // makeTreeResult carries 1 error + 3 warnings → the findings badge.
     expect(root.querySelector(".doorstop-view-findings .doorstop-view-tab-badge-danger")?.textContent).toBe("4");
     expect(root.querySelector(".doorstop-view-git")?.getAttribute("aria-selected")).toBe("false");
