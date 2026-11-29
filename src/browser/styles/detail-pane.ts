@@ -17,6 +17,14 @@ export const detailPaneStyles = css`
           flex-wrap: wrap;
           align-items: baseline;
           gap: 8px;
+          /* Horizontal divider between the item heading and the action
+             palette. Bleed through the detail pane's 12px horizontal padding
+             so the rule spans the full pane width and meets the chat divider,
+             matching the palette's bottom rule below. */
+          padding-bottom: 10px;
+          border-bottom: 1px solid var(--pi-border-muted);
+          margin-inline: -12px;
+          padding-inline: 12px;
         }
 
         .doorstop-detail-head h3 {
@@ -29,14 +37,15 @@ export const detailPaneStyles = css`
         /* --- item action row (plan-view-tabs D5: the merged palette) ---
            Under the detail head, above the item body: the host's shared
            toolbar (plan plan-panel-chrome-alignment §3). ".ui-toolbar" supplies
-           the flex row, the 32px control sizing and the closing bottom rule,
-           so there is NO local rule for the palette itself — a local
-           display/gap/border would fight the host's control box, and an
-           overflow rule here would clip the Ask-agent dropdown that hangs out
-           of the row. The four primary actions are a ".ui-toolbar-group" of
-           "ui-button" controls; the Link input and the Ask-agent menu stay
-           outside the group and keep this plugin's own control styling, with
-           their own spacing because the shared group is gapless. */
+           the flex row, the 32px control sizing and the closing bottom rule.
+           Local rules below only bleed that rule to the pane edges and close
+           the grid gaps around the head/palette band — no local display, gap
+           or overflow rule, which would fight the host's control box or clip
+           the Ask-agent dropdown that hangs out of the row. The four primary
+           actions are a ".ui-toolbar-group" of "ui-button" controls; the Link
+           input and the Ask-agent menu stay outside the group and keep this
+           plugin's own control styling, with their own spacing because the
+           shared group is gapless. */
 
         .doorstop-detail .doorstop-action-palette {
           /* Bleed through the pane's horizontal padding so the shared
