@@ -13,7 +13,9 @@ import { css } from "lit";
  * group, the single-line controls and the selected-tab colours. The shared
  * bundle supplies the flex row, the gapless 32px control sizing, the
  * separators, the bottom rule and the hover states — restating them here would
- * both duplicate the host and fight it in cascade order. */
+ * both duplicate the host and fight it in cascade order. The tab strip is
+ * right-bound: it owns the toolbar's single auto margin, so title stays left
+ * and tabs + trailing chips/Refresh group hug the right edge. */
 export const projectActionsStyles = css`
         /* --- project actions (region 1) --- */
         .doorstop-project-actions {
@@ -102,9 +104,22 @@ export const projectActionsStyles = css`
           background: var(--pi-danger);
         }
 
+        /* --- the right-bound tab strip --- */
+        .doorstop-project-actions .doorstop-view-toggle {
+          /* The strip owns the toolbar's ONLY auto margin, so it is pulled to
+             the toolbar's right edge and the trailing chips/Refresh group
+             follows it flush (no gap-splitting second auto margin). Mirrors
+             Git, where the tab-like controls sit in the right-aligned
+             trailing group. The extra ancestor keeps the specificity above
+             the shared bundle regardless of sheet order. */
+          margin-inline-start: auto;
+        }
+
         .doorstop-project-actions .doorstop-toolbar-actions {
-          /* Git's ".git-toolbar-actions" delta. The local gap is the one
-             deliberate difference: this group mixes the stale/git-status
+          /* Git's ".git-toolbar-actions" delta, minus the auto margin: the
+             right-bound tab strip above now pulls the whole cluster to the
+             right edge, and this group simply follows it. The local gap is
+             the one deliberate difference: this group mixes the stale/git-status
              CHIPS (plain doorstop-* pills, not ui-buttons) with the icon-only
              Refresh button, and the shared ".ui-toolbar-group { gap: 0 }"
              would butt the pills flush against each other. The extra
@@ -112,7 +127,6 @@ export const projectActionsStyles = css`
              the shared rule so the local gap wins regardless of sheet order. */
           align-items: center;
           gap: 6px;
-          margin-inline-start: auto;
         }
 
         .doorstop-stale {
