@@ -404,5 +404,5 @@ each idle conversation so `/opendoor-review` and `/opendoor-setup` are
 registered there (an ordinary
 Pi-resource change — no provider restart). The extension needs PI WEB's
 session-dispatch bridge (1.202610.x); on an older host it reports "requires PI
-WEB's session dispatch bridge" and starts nothing.
+WEB's session dispatch bridge" and doesn't start.
 
