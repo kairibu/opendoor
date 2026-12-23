@@ -22,7 +22,7 @@ Install from npm as a Pi package (requires **pi-web 1.202611.7 or newer**):
 pi install npm:opendoor-plugin
 ```
 
-or via the UI: **Settings → Pi packages → `npm:opendoor-plugin`**.
+or via the UI: **Settings → Packages → `npm:opendoor-plugin`**.
 
 After installing, restart `pi-web-sessiond` (server plugins load only on
 sessiond restart) and reload the browser tab — the Requirements tab then
@@ -371,14 +371,16 @@ The package carries two independently enabled halves: the **PI WEB plugin**
 (browser + server entries) and the **Pi extension** (`/opendoor-review` +
 `/opendoor-setup`). The
 repository-root `package.json` is the npm-package-root manifest, so both halves
-come from ONE install through **Settings → Pi packages** (npm name, git/URL or a
+come from ONE install through **Settings → Packages** (npm name, git/URL or a
 local source); the `ln -s dist` route below remains for plugin-only development.
 
 ### PI WEB plugin (browser + server entries)
 
-Install the package once — **Settings → Pi packages** with source
+Install the package once — **Settings → Packages** with source
 `opendoor-plugin` (or this repository's path / git URL) — then enable
-**Opendoor** under **Settings → PI WEB plugins**. Plugin-only local build:
+**Opendoor** under **Settings → Packages** (its inline PI WEB plugin switch;
+named **Pi packages** and **PI WEB plugins** before PI WEB 1.202612.5).
+Plugin-only local build:
 
 ```sh
 npm run build
