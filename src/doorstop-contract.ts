@@ -44,7 +44,8 @@
  *  host import is required. Tests inject the in-memory fake from
  *  src/test-support.ts (createFakeFiles). */
 export interface DoorstopFiles {
-  listFiles(relativePath: string): Promise<DoorstopFileTree>;
+  /** Both walks need entry names, paths and types, never sizes or modification times. */
+  listFiles(relativePath: string, options: { readonly metadata: "none" }): Promise<DoorstopFileTree>;
   readFile(relativePath: string): Promise<DoorstopFileContent>;
 }
 

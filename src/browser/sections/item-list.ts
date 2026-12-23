@@ -404,16 +404,7 @@ export function selectFindingGitTarget(host: DoorstopPanelSectionsApi): void {
 }
 
 export function selectFindingTarget(host: DoorstopPanelSectionsApi, uid: string): void {
-  const controller = host.controller;
-  if (controller === undefined) return;
-  controller.selectDocument("");
-  controller.setStateFilter(undefined);
-  controller.setSearch("");
-  controller.selectUid(uid);
-  // plan-view-tabs D1: the view is controller state now — the deliberate
-  // switch goes through setView (nav write + requestRender), not the
-  // element-local @state of the pre-D1 toggle.
-  controller.setView("items");
+  host.controller?.selectFindingTarget(uid);
 }
 
 export function onStateFilterChange(host: DoorstopPanelSectionsApi, event: Event): void {

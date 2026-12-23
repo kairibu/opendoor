@@ -463,11 +463,8 @@ export class DoorstopWorkspaceController implements ReactiveController {
    *  the selection is bookmarkable/back-navigable. */
   selectUid(uid: string): void {
     this.selectedUid = uid;
-    this.setNavigation(DOORSTOP_NAV_UID, uid);
-    // C3: a deliberate selection superseded any chat file link — clear its
-    // key, or the stale `file` entry would override this selection on every
-    // re-render (applyNavigationQuery lets `file` win over `uid`).
-    this.setNavigation(DOORSTOP_NAV_FILE, undefined, { replace: true });
+    // A chat file link wins over uid on render, so clear it in the same push.
+    this.patchNavigation({ [DOORSTOP_NAV_UID]: uid, [DOORSTOP_NAV_FILE]: undefined });
     this.requestUpdate();
   }
 
@@ -478,8 +475,7 @@ export class DoorstopWorkspaceController implements ReactiveController {
    *  chat file-link key is still cleared in the same replace mode. */
   moveUid(uid: string): void {
     this.selectedUid = uid;
-    this.setNavigation(DOORSTOP_NAV_UID, uid, { replace: true });
-    this.setNavigation(DOORSTOP_NAV_FILE, undefined, { replace: true });
+    this.patchNavigation({ [DOORSTOP_NAV_UID]: uid, [DOORSTOP_NAV_FILE]: undefined }, { replace: true });
     this.requestUpdate();
   }
 
@@ -487,9 +483,25 @@ export class DoorstopWorkspaceController implements ReactiveController {
    *  the `doc` deep-link key. */
   selectDocument(prefix: string): void {
     this.selectedDocumentPrefix = prefix;
-    this.setNavigation(DOORSTOP_NAV_DOC, prefix);
-    // C3: same superseded-chat-link rule as selectUid.
-    this.setNavigation(DOORSTOP_NAV_FILE, undefined, { replace: true });
+    this.patchNavigation({ [DOORSTOP_NAV_DOC]: prefix || undefined, [DOORSTOP_NAV_FILE]: undefined });
+    this.requestUpdate();
+  }
+
+  /** A finding jump reveals the target and switches views in one history entry. */
+  selectFindingTarget(uid: string): void {
+    this.selectedDocumentPrefix = "";
+    this.stateFilter = undefined;
+    this.search = "";
+    this.selectedUid = uid;
+    this.view = "items";
+    this.patchNavigation({
+      [DOORSTOP_NAV_DOC]: undefined,
+      [DOORSTOP_NAV_FILTER]: undefined,
+      [DOORSTOP_NAV_SEARCH]: undefined,
+      [DOORSTOP_NAV_UID]: uid,
+      [DOORSTOP_NAV_FILE]: undefined,
+      [DOORSTOP_NAV_VIEW]: this.view,
+    });
     this.requestUpdate();
   }
 
@@ -499,14 +511,12 @@ export class DoorstopWorkspaceController implements ReactiveController {
     // and clear its deep-link key, or the stale `uid` key in the URL
     // re-applies the hidden selection on EVERY later render (apply →
     // reconcile-drop → notify → render → apply …: the panel render-loops).
-    if (this.result !== undefined) {
-      const keptUid = selectionIn(this.result, filter, this.selectedUid);
-      if (keptUid !== this.selectedUid) {
-        this.selectedUid = keptUid;
-        this.setNavigation(DOORSTOP_NAV_UID, undefined, { replace: true });
-      }
+    if (this.result !== undefined && selectionIn(this.result, filter, this.selectedUid) !== this.selectedUid) {
+      this.selectedUid = undefined;
+      this.patchNavigation({ [DOORSTOP_NAV_FILTER]: filter, [DOORSTOP_NAV_UID]: undefined, [DOORSTOP_NAV_FILE]: undefined });
+    } else {
+      this.setNavigation(DOORSTOP_NAV_FILTER, filter);
     }
-    this.setNavigation(DOORSTOP_NAV_FILTER, filter);
     this.requestUpdate();
   }
 
@@ -629,9 +639,13 @@ export class DoorstopWorkspaceController implements ReactiveController {
     if (changed) this.requestUpdate();
   }
 
-  /** Write one deep-link key on the CURRENT context's navigation, when the
-   *  host supplies one. `undefined` clears the key (the selection is gone);
-   *  absent navigation (older hosts, tests without one) is a silent no-op. */
+  /** Navigation is optional; when present, PI WEB >= 1.202611.7 supplies
+   *  patch even though the shared API type marks it optional. */
+  private patchNavigation(values: Record<string, string | undefined>, options?: { replace: boolean }): void {
+    this.context.navigation?.patch!(values, options);
+  }
+
+  /** Write one key on the current context. `undefined` removes the key. */
   private setNavigation(
     key: string,
     value: string | undefined,

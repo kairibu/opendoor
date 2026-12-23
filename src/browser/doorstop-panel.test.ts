@@ -40,6 +40,7 @@ import {
   type DoorstopWorkspaceResult,
 } from "./doorstop-panel.js";
 import { DEFAULT_OPENDOOR_SETTINGS } from "../doorstop-settings.js";
+import { readPanelNavigationQuery } from "./doorstop-panel-navigation.js";
 import {
   commitOutcomeText,
   GIT_CHIP_LABELS,
@@ -243,35 +244,22 @@ describe("DoorstopWorkspaceController (fake host, no DOM)", () => {
     controller.setView("git");
     expect(requestRender).toHaveBeenCalledTimes(5);
 
-    // Plan Phase C step C2 — every deliberate selection change also writes
-    // its deep-link key (search with REPLACE — one keystroke must not spam
-    // history entries; clearing a selection clears its key). C3: selection
-    // setters also CLEAR the chat file-link key with REPLACE — a deliberate
-    // selection supersedes a chat link, and a stale `file` key must not
-    // override the user's later selection on every re-render.
-    expect(navigation.setCalls).toEqual([
-      { key: "uid", value: "REQ0001", replace: undefined },
-      { key: "file", value: undefined, replace: true },
-      { key: "doc", value: "REQ", replace: undefined },
-      { key: "file", value: undefined, replace: true },
-      { key: "filter", value: "unreviewed", replace: undefined },
-      { key: "search", value: "allocated", replace: true },
-      { key: "view", value: "git", replace: undefined },
+    // Each selection pushes once, atomically superseding a chat file link.
+    expect(navigation.patchCalls).toStrictEqual([
+      { values: { uid: "REQ0001", file: undefined }, replace: undefined },
+      { values: { doc: "REQ", file: undefined }, replace: undefined },
     ]);
+    expect(navigation.backingQuery["uid"]).toBe("REQ0001");
     controller.setStateFilter(undefined);
     controller.setSearch("");
     expect(navigation.setCalls).toEqual([
-      { key: "uid", value: "REQ0001", replace: undefined },
-      { key: "file", value: undefined, replace: true },
-      { key: "doc", value: "REQ", replace: undefined },
-      { key: "file", value: undefined, replace: true },
       { key: "filter", value: "unreviewed", replace: undefined },
       { key: "search", value: "allocated", replace: true },
       { key: "view", value: "git", replace: undefined },
       { key: "filter", value: undefined, replace: undefined },
       { key: "search", value: undefined, replace: true },
     ]);
-    // The setters keep working without navigation (older hosts, tests):
+    // The setters keep working without navigation:
     // state changes, no navigation write to crash on.
     const bare = new DoorstopWorkspaceController(
       host,
@@ -314,13 +302,11 @@ describe("DoorstopWorkspaceController (fake host, no DOM)", () => {
     // Two arrow presses, ZERO pushed history entries: every write (the uid and
     // the superseded chat file link) is a replace. The click path
     // (`selectUid`) keeps its push semantics — asserted above.
-    expect(navigation.setCalls).toEqual([
-      { key: "uid", value: "REQ0001", replace: true },
-      { key: "file", value: undefined, replace: true },
-      { key: "uid", value: "REQ0002", replace: true },
-      { key: "file", value: undefined, replace: true },
+    expect(navigation.patchCalls).toStrictEqual([
+      { values: { uid: "REQ0001", file: undefined }, replace: true },
+      { values: { uid: "REQ0002", file: undefined }, replace: true },
     ]);
-    expect(navigation.setCalls.some((call) => call.replace !== true)).toBe(false);
+    expect(navigation.setCalls).toEqual([]);
   });
 
   it("applies the deep-link query (URL → state) without writing back (plan C2)", async () => {
@@ -386,6 +372,7 @@ describe("DoorstopWorkspaceController (fake host, no DOM)", () => {
     expect(controller.view).toBe("items");
     // READ-ONLY holds for the view too: applying wrote no key back.
     expect(navigation.setCalls).toEqual([]);
+    expect(navigation.patchCalls).toEqual([]);
   });
 
   it("applies the chat file-link key: resolves to the item's uid and document (plan C3)", async () => {
@@ -416,6 +403,7 @@ describe("DoorstopWorkspaceController (fake host, no DOM)", () => {
     expect(controller.selectedDocumentPrefix).toBe("REQ");
     expect(requestRender).toHaveBeenCalledTimes(1);
     expect(navigation.setCalls).toEqual([]); // read-only for the navigation
+    expect(navigation.patchCalls).toEqual([]);
 
     // Idempotent: re-applying the same link changes nothing.
     controller.applyNavigationQuery({ file: "reqs/REQ0001.yml" });
@@ -519,13 +507,24 @@ describe("DoorstopWorkspaceController (fake host, no DOM)", () => {
     requestRender.mockClear();
 
     controller.selectUid("REQ0001");
+    const previousQuery = readPanelNavigationQuery(navigation);
     controller.setStateFilter("reviewed"); // hides REQ0001 → selection dropped
     expect(controller.stateFilter).toBe("reviewed");
     expect(controller.selectedUid).toBeUndefined();
     // The dropped selection clears its deep-link key, so the query the next
     // render reads cannot re-select the hidden item.
+    expect(navigation.setCalls).toEqual([]);
+    expect(navigation.patchCalls).toStrictEqual([
+      { values: { uid: "REQ0001", file: undefined }, replace: undefined },
+      { values: { filter: "reviewed", uid: undefined, file: undefined }, replace: undefined },
+    ]);
     expect(navigation.backingQuery["uid"]).toBeUndefined();
     expect(navigation.backingQuery["filter"]).toBe("reviewed");
+    // The filter push leaves the prior history entry able to restore the item.
+    controller.applyNavigationQuery(previousQuery);
+    expect(controller.selectedUid).toBe("REQ0001");
+    controller.applyNavigationQuery(readPanelNavigationQuery(navigation));
+    expect(controller.selectedUid).toBeUndefined();
 
     // A stale URL that KEEPS the hidden uid (back/forward into the old
     // entry) applies stably: the reconciled FINAL state equals the state the

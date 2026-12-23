@@ -46,7 +46,15 @@ describe("readPanelNavigationQuery", () => {
     expect(readPanelNavigationQuery(navigation)).toEqual({ uid: "REQ0001", filter: "suspect-link" });
   });
 
-  it("returns {} for absent navigation (older hosts)", () => {
+  it("round-trips a patch without touching unrelated keys or issuing individual sets", () => {
+    const navigation = navigationHarness({ file: "reqs/REQ0001.yml", doc: "REQ", search: "test" });
+    navigation.patch({ uid: "TST001", file: undefined, doc: null }, { replace: true });
+    expect(readPanelNavigationQuery(navigation)).toEqual({ uid: "TST001", search: "test" });
+    expect(navigation.setCalls).toEqual([]);
+    expect(navigation.patchCalls).toHaveLength(1);
+  });
+
+  it("returns {} for absent navigation", () => {
     expect(readPanelNavigationQuery(undefined)).toEqual({});
   });
 

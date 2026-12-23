@@ -427,24 +427,16 @@ describe("panel deep-link render wiring", () => {
     requestRender.mockClear();
     controller.selectUid("REQ0001");
     controller.selectDocument("REQ");
-    expect(navigation.setCalls).toEqual([
-      { key: "uid", value: "REQ0001", replace: undefined },
-      { key: "file", value: undefined, replace: true },
-      { key: "doc", value: "REQ", replace: undefined },
-      { key: "file", value: undefined, replace: true },
+    expect(navigation.patchCalls).toStrictEqual([
+      { values: { uid: "REQ0001", file: undefined }, replace: undefined },
+      { values: { doc: "REQ", file: undefined }, replace: undefined },
     ]);
     panel.render(context);
     expect(controller.selectedUid).toBe("REQ0001");
     expect(controller.selectedDocumentPrefix).toBe("REQ");
-    // No navigation write came from the render/apply side — the 4 recorded
-    // writes are the two setters' own key writes plus their C3 file-key
-    // clears (a deliberate selection supersedes a chat link).
-    expect(navigation.setCalls).toEqual([
-      { key: "uid", value: "REQ0001", replace: undefined },
-      { key: "file", value: undefined, replace: true },
-      { key: "doc", value: "REQ", replace: undefined },
-      { key: "file", value: undefined, replace: true },
-    ]);
+    // No navigation write came from the render/apply side.
+    expect(navigation.patchCalls).toHaveLength(2);
+    expect(navigation.setCalls).toEqual([]);
 
     // Back/forward simulation: mutate the harness query (an older URL) and
     // re-render — the query wins and restores the older selection, including
@@ -465,7 +457,7 @@ describe("panel deep-link render wiring", () => {
     expect(controller.view).toBe("items");
   });
 
-  it("renders and applies nothing without a navigation (older hosts)", async () => {
+  it("renders and applies nothing without navigation", async () => {
     const contributions = createContributions();
     const panel = contributions.workspacePanels?.[0];
     if (panel === undefined) throw new Error("Expected opendoor panel contribution");

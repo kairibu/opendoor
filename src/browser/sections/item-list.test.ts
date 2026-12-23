@@ -655,7 +655,8 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
   });
 
   it("navigates from a finding UID to the item: clears filters and switches to the Items view", async () => {
-    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()));
+    const navigation = navigationHarness();
+    const { body, controller, context } = await mountBody(() => Promise.resolve(makeTreeResult()), { navigation });
     const root = body.shadowRoot;
     if (root === null) throw new Error("shadow root");
 
@@ -672,7 +673,15 @@ describe("DoorstopPanelBodyElement (findings view, spec §7.2)", () => {
     await openView(body, controller, context, "findings");
     const uidButton = root.querySelector<HTMLElement>('.doorstop-finding-uid[data-uid="TST001"]');
     expect(uidButton).not.toBeNull();
+    navigation.setCalls.length = 0;
+    navigation.patchCalls.length = 0;
     uidButton?.click();
+    expect(navigation.setCalls).toEqual([]);
+    expect(navigation.patchCalls).toStrictEqual([{
+      values: { doc: undefined, filter: undefined, search: undefined, uid: "TST001", file: undefined, view: "items" },
+      replace: undefined,
+    }]);
+    expect(navigation.backingQuery).toEqual({ uid: "TST001", view: "items" });
 
     // Navigation cleared the filters, selected TST001, and switched to Items.
     expect(controller.selectedDocumentPrefix).toBe("");
@@ -772,9 +781,8 @@ describe("DoorstopPanelBodyElement (item list keyboard model: listbox + roving t
     first.focus();
     press(first, "ArrowDown");
     expect(controller.selectedUid).toBe(second.dataset["uid"]);
-    expect(navigation.setCalls).toEqual([
-      { key: "uid", value: second.dataset["uid"], replace: true },
-      { key: "file", value: undefined, replace: true },
+    expect(navigation.patchCalls).toStrictEqual([
+      { values: { uid: second.dataset["uid"], file: undefined }, replace: true },
     ]);
     bindBody(body, controller, context);
     await flushMicro(body);
@@ -785,14 +793,14 @@ describe("DoorstopPanelBodyElement (item list keyboard model: listbox + roving t
     expect(first.getAttribute("tabindex")).toBe("-1");
 
     // ↑ back to the first; ↑ again CLAMPS (still one replace write, no push).
-    navigation.setCalls.length = 0;
+    navigation.patchCalls.length = 0;
     press(second, "ArrowUp");
     expect(controller.selectedUid).toBe(first.dataset["uid"]);
     bindBody(body, controller, context);
     await flushMicro(body);
     press(first, "ArrowUp");
     expect(controller.selectedUid).toBe(first.dataset["uid"]);
-    expect(navigation.setCalls.every((call) => call.replace === true)).toBe(true);
+    expect(navigation.patchCalls.every((call) => call.replace === true)).toBe(true);
 
     // End → the last row, ↓ there clamps; Home → the first row.
     press(first, "End");
@@ -802,7 +810,8 @@ describe("DoorstopPanelBodyElement (item list keyboard model: listbox + roving t
     press(last, "Home");
     expect(controller.selectedUid).toBe(first.dataset["uid"]);
     // No browse gesture pushes a history entry (every write is a replace).
-    expect(navigation.setCalls.some((call) => call.replace !== true)).toBe(false);
+    expect(navigation.patchCalls.some((call) => call.replace !== true)).toBe(false);
+    expect(navigation.setCalls).toEqual([]);
   });
 
   it("pages focus back to the list's first row when the selected item is filtered out", async () => {

@@ -100,8 +100,7 @@ describe("host markdown rendering (plan §2.1)", () => {
     expect(requirement.pluginId).toBe("pi-web");
     expect(requirement.version).toBe(1);
     // The requirement list is exactly the two capabilities the panel consumes:
-    // markdown rendering (raises the floor to 1.202611.1) and stylesheet
-    // integration (1.202610.5, so it does not raise it further).
+    // markdown rendering and stylesheet integration.
     expect(plugin.requires).toHaveLength(2);
 
     // parse() is the host-boundary guard: a mismatched capability value must

@@ -20,6 +20,7 @@ import type {
   FileTreeEntry,
   FileTreeResponse,
   WorkspaceFiles,
+  WorkspaceFilesCapabilityV1,
 } from "@jmfederico/pi-web/plugin-api";
 
 export interface FakeFilesOptions {
@@ -32,7 +33,7 @@ export interface FakeFilesOptions {
 
 export interface FakeWorkspaceFiles {
   files: WorkspaceFiles;
-  listFiles: ReturnType<typeof vi.fn<WorkspaceFiles["listFiles"]>>;
+  listFiles: ReturnType<typeof vi.fn<WorkspaceFilesCapabilityV1["listFiles"]>>;
   readFile: ReturnType<typeof vi.fn<WorkspaceFiles["readFile"]>>;
   /** Every listFiles path in call order (root first, then the walk order). */
   listCalls: string[];
@@ -50,7 +51,7 @@ export interface FakeWorkspaceFiles {
 export function createFakeFiles(options: FakeFilesOptions = {}): FakeWorkspaceFiles {
   const listCalls: string[] = [];
   const readCalls: string[] = [];
-  const listFiles = vi.fn<WorkspaceFiles["listFiles"]>((path: string) => {
+  const listFiles = vi.fn<WorkspaceFilesCapabilityV1["listFiles"]>((path: string) => {
     listCalls.push(path);
     const error = options.listErrors?.[path];
     if (error !== undefined) return Promise.reject(new Error(error));

@@ -53,7 +53,7 @@ const IT_CONFIG = [
 
 describe("doorstop discovery", () => {
   it("collects a multi-document tree (sorted by directory path) and the file index, parsing realistic and top-level configs", async () => {
-    const { files, listCalls, readCalls } = createFakeFiles({
+    const { files, listFiles, readCalls } = createFakeFiles({
       trees: {
         "": tree([dirEntry("docs", "docs"), fileEntry("notes.txt", "notes.txt"), symlinkEntry("link.yml", "link.yml")]),
         "docs": tree([dirEntry("reqs", "docs/reqs"), dirEntry("tests", "docs/tests"), fileEntry("README.md", "docs/README.md")]),
@@ -112,7 +112,9 @@ describe("doorstop discovery", () => {
       },
     ]);
     expect(result.diagnostics).toEqual([]);
-    expect(listCalls).toEqual(["", "docs", "docs/reqs", "docs/tests", "docs/tests/integration"]);
+    expect(listFiles.mock.calls).toEqual(
+      ["", "docs", "docs/reqs", "docs/tests", "docs/tests/integration"].map((path) => [path, { metadata: "none" }]),
+    );
     expect(readCalls).toEqual([
       "docs/reqs/.doorstop.yml",
       "docs/tests/.doorstop.yml",
@@ -460,9 +462,11 @@ describe("doorstop discovery", () => {
   });
 
   it("is total: a failed root listing becomes a diagnostic, not a throw", async () => {
-    const { files } = createFakeFiles({ listErrors: { "": "Permission denied" } });
+    const { files, listFiles } = createFakeFiles({ listErrors: { "": "Permission denied" } });
 
     const result = await discoverDoorstopDocuments(files);
+
+    expect(listFiles.mock.calls).toEqual([["", { metadata: "none" }]]);
 
     expect(result.documents).toEqual([]);
     expect(result.diagnostics).toEqual([

@@ -46,10 +46,10 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "@jmfederico/pi-web": ">=1.202611.1"
+    "@jmfederico/pi-web": ">=1.202611.7"
   },
   "devDependencies": {
-    "@jmfederico/pi-web": "^1.202611.1",
+    "@jmfederico/pi-web": "^1.202612.4",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^24.19.2",
     "@vitest/coverage-v8": "^4.1.12",

@@ -40,10 +40,8 @@
 //
 // HOST FLOOR — checked, unchanged: `stylesheet-integration@1` (including the
 // `sharedUi` option) first ships in pi-web **1.202610.5** (`2cfc8bc3` added the
-// capability, `8f7c3328` added the shared bundle). That PRE-DATES the plugin's
-// existing markdown floor **1.202611.1**, so this requirement does NOT raise the
-// floor and README/peerDependencies keep their current number. The browser
-// entry's effective floor remains 1.202611.1, set by `markdown-rendering@1`.
+// capability, `8f7c3328` added the shared bundle). Both are available across
+// the supported host range.
 // ---------------------------------------------------------------------------
 
 import type { PluginCapability } from "@jmfederico/pi-web/plugin-api";

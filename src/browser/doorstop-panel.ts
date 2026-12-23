@@ -147,7 +147,7 @@ async function listItemFiles(
 ): Promise<{ matching: DoorstopTreeEntry[]; diagnostics: DiscoveryDiagnostic[] }> {
   let listing: DoorstopFileTree;
   try {
-    listing = await files.listFiles(document.directoryPath);
+    listing = await files.listFiles(document.directoryPath, { metadata: "none" });
   } catch (error) {
     return {
       matching: [],

@@ -16,7 +16,7 @@ model summaries live in this README and the module headers under `src/`).
 
 ## Installation
 
-Install from npm as a Pi package (requires **pi-web 1.202611.1 or newer**):
+Install from npm as a Pi package (requires **pi-web 1.202611.7 or newer**):
 
 ```bash
 pi install npm:opendoor-plugin
@@ -30,16 +30,17 @@ appears for any workspace whose root has a `.doorstop.yml`.
 
 ## Status
 
-Requires **pi-web 1.202611.1 or newer** (browser and server plugin API v5). 
+Requires **pi-web 1.202611.7 or newer** (browser and server plugin API v5).
+Discovery and item enumeration skip per-entry size and modification time
+lookups (`metadata: "none"`). The panel uses `navigation.patch()` to update
+related URL parameters in a single history operation. Both APIs shipped in
+1.202611.7.
 
-Two host capabilities are **declared** (a declared capability is resolved
-unconditionally, so it is also the effective host floor):
+The browser plugin also requires two host capabilities:
 
-- `markdown-rendering@1` — first shipped in pi-web **1.202611.1**, which is why
-  that version is the floor; it renders item text and allowlisted prose
+- `markdown-rendering@1` renders item text and allowlisted prose
   attributes in the detail pane (`src/browser/doorstop-markdown.ts`).
-- `stylesheet-integration@1` — first shipped in pi-web **1.202610.5**, i.e.
-  *below* the markdown floor, so it does not raise it. The panel's shadow root
+- `stylesheet-integration@1` — the panel's shadow root
   opts into the host's shared UI bundle (`button.ui-button`, `.ui-toolbar`,
   `.ui-toolbar-group`) for the toolbar, the view tab strip and the item action
   palette — the same chrome the bundled Git plugin uses
@@ -384,8 +385,9 @@ npm run build
 ln -s "$(pwd)/dist" ~/.pi-web/plugins/opendoor
 ```
 
-Then **restart the session daemon** (server entries load at sessiond startup
-only; the browser bundle hot-reloads on page reload) and reload the page:
+For the first install or a server change, **restart the session daemon** from
+outside its hosted sessions, then reload the page. Restarting interrupts active
+sessions and terminals.
 
 ```sh
 systemctl --user restart pi-web-sessiond.service
@@ -395,6 +397,12 @@ curl -s http://127.0.0.1:8504/pi-web-plugins/manifest.json
 The manifest should list an `opendoor` entry **with a `backendRevision`** (signing
 the paired server module); if it is missing, the server module failed to load
 (check the sessiond log) and the plugin works fully via the terminal fallback.
+
+For **local development on PI WEB 1.202612.3 or newer**, run `npm run dev`
+and reload the browser tab after a UI rebuild. The previous backend keeps
+running even if the build also rewrote `dist/server-plugin.js`. If the UI
+expects a changed request or response format, restart the daemon before testing.
+A browser refresh or Pi's `/reload` does not load server changes.
 
 ### Review dispatch (Pi extension)
 

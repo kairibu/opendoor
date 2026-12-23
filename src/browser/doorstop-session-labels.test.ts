@@ -7,7 +7,10 @@
 // the session lifecycle buttons — event-handler-only calls, absence tolerance,
 // the pure render-side gate, and the archive busy-refusal.
 
+import { EventEmitter } from "node:events";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi, type Mock } from "vitest";
+import { runOpendoorReview } from "../pi-extension/opendoor-review.js";
 import type { TemplateResult } from "lit";
 import type {
   PluginCatalog,
@@ -235,6 +238,34 @@ describe("sessionLabelItems", () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(first).not.toBe(second);
     expect(first[0]?.type).toBe("render");
+  });
+
+  it("reopens a review from detached metadata accepted by the installed PI WEB bridge", async () => {
+    // Test-only access to the private protocol: exercise the installed host's
+    // validation and snapshot reader without starting a daemon or an agent.
+    const api = import.meta.resolve("@jmfederico/pi-web/server-plugin-api");
+    const sessions = new URL("./server/sessions/", api);
+    const { createExtensionSessionDispatch } = await import(new URL("extensionSessionDispatch.js", sessions).href);
+    const { SESSION_UI_METADATA_CUSTOM_TYPE, readSessionUiMetadata } = await import(new URL("sessionMetadata.js", sessions).href);
+    const lifecycle = new EventEmitter();
+    const pi = { on: lifecycle.on.bind(lifecycle), events: new EventEmitter(), sendMessage: vi.fn() };
+    const spawn = vi.fn(async (_input: { metadata: SessionUiMetadata }) => ({ sessionId: SELECTION.sessionId }));
+    createExtensionSessionDispatch(doorstopWorkspace.path, { isEnabled: () => true, spawn })(pi);
+    lifecycle.emit("session_start", {}, { sessionManager: { getSessionId: () => "source" } });
+    await runOpendoorReview(pi as unknown as ExtensionAPI, "REQ0042");
+    expect(spawn).toHaveBeenCalledTimes(1);
+    const saved = JSON.stringify({
+      type: "custom", customType: SESSION_UI_METADATA_CUSTOM_TYPE,
+      data: { version: 1, metadata: spawn.mock.calls[0]?.[0].metadata },
+    });
+    lifecycle.emit("session_shutdown");
+
+    const navigate = vi.fn();
+    const context = contextWith(readSessionUiMetadata([JSON.parse(saved)]), { navigate });
+    const link = renderedLabel(context).values.find((value): value is (event: Event) => void => typeof value === "function");
+    if (!link) throw new Error("Missing review link after shutdown");
+    link(new Event("click"));
+    expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ tool: PANEL_ID, query: { uid: "REQ0042" } }));
   });
 
   it("navigates to the Requirements panel on the row's workspace when clicked", () => {

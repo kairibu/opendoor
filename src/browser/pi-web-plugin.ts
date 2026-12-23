@@ -25,11 +25,8 @@
 // `markdown-rendering@1` capability so the detail pane can render item text as
 // Markdown. There is no optional-resolve in the public contract (resolve is
 // total and undeclared capabilities are rejected before `start`), so the
-// declaration hard-raises this plugin's effective host floor to
-// **1.202611.1** — the release that introduces the capability. The reasoning,
-// the rejected alternative, and the README/peerDependencies consequence are
-// documented once in doorstop-markdown.ts; `start()` below is the only place
-// the value can be obtained.
+// renderer is mandatory. The panel's lean listings and atomic navigation
+// require pi-web 1.202611.7, newer than either declared capability.
 //
 // DECISION (plan plan-panel-chrome-alignment §1): the plugin also DECLARES the
 // host's `stylesheet-integration@1` capability, so the panel's own shadow root

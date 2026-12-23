@@ -42,13 +42,8 @@
 //   any host that does not provide it — the plugin would disappear from the
 //   panel list instead of degrading.
 //
-// CONSEQUENCE (deliberate, documented): the effective host floor for the
-// browser plugin rises from 1.202610.5 to **1.202611.1**, because
-// `markdown-rendering@1` first exists there. `package.json`
-// `peerDependencies` and README §Status are updated to say exactly that — the
-// alternative (keeping the old floor claim while hard-requiring a
-// 1.202611.1-only capability) would be a false advertisement. The SERVER entry
-// is untouched and still loads across the whole supported range.
+// `markdown-rendering@1` first shipped in 1.202611.1 and is available
+// throughout the supported host range.
 // ---------------------------------------------------------------------------
 
 import type { MarkdownRenderingCapability, PluginCapability } from "@jmfederico/pi-web/plugin-api";

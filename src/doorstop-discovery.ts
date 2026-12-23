@@ -91,7 +91,7 @@ import type {
   DoorstopItemFormat,
 } from "./doorstop-contract.js";
 
-/** Path of the workspace root, matching `context.files.listFiles("")`. */
+/** Path of the workspace root, passed to `context.files.listFiles`. */
 const WORKSPACE_ROOT = "";
 
 /** Exact file name that marks a Doorstop document directory. */
@@ -636,7 +636,7 @@ export async function discoverDoorstopDocuments(
 
     let tree: DoorstopFileTree;
     try {
-      tree = await files.listFiles(directory.path);
+      tree = await files.listFiles(directory.path, { metadata: "none" });
     } catch (error) {
       diagnostics.push(listErrorDiagnostic(directory.path, error));
       continue;

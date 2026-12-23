@@ -217,7 +217,7 @@ export interface PanelContextHook {
    *  context carries this `navigation` — a real-shaped
    *  `WorkspacePanelNavigationV1` whose backing `query` record is MUTABLE (a
    *  test simulates a URL change by mutating it and re-rendering) and whose
-   *  `set` records every call for write assertions. See
+   *  `set` and `patch` record calls for write assertions. See
    *  {@link navigationHarness}. */
   navigation?: PanelNavigationHarness;
 }
@@ -235,21 +235,27 @@ export interface PanelContextResult {
 /** Test harness for the panel deep-link navigation (plan Phase C step
  *  C2): a real `WorkspacePanelNavigationV1` shape over a mutable backing
  *  query record (tests simulate URL changes — back/forward — by mutating
- *  `query` and re-rendering) plus a `setCalls` log of every controller write
- *  (`{ key, value, replace }` — the controller's `undefined` value writes
- *  are recorded as `undefined`, matching the clearing semantics). */
+ *  `query` and re-rendering). Keep patches intact so tests can assert a
+ *  single history mutation, including keys cleared with `undefined`. */
 export interface PanelNavigationHarness extends WorkspacePanelNavigationV1 {
   /** The mutable backing record `query` reads. Mutate + re-render to
    *  simulate navigation. */
   backingQuery: Record<string, string | readonly string[]>;
   /** Every `navigation.set` call, in call order. */
-  setCalls: Array<{ key: string; value: string | number | boolean | readonly (string | number | boolean)[] | undefined | null; replace: boolean | undefined }>;
+  setCalls: Array<{ key: string; value: Parameters<WorkspacePanelNavigationV1["set"]>[1]; replace: boolean | undefined }>;
+  patch: NonNullable<WorkspacePanelNavigationV1["patch"]>;
+  patchCalls: Array<{ values: Parameters<PanelNavigationHarness["patch"]>[0]; replace: boolean | undefined }>;
 }
 
 /** Build one deep-link navigation harness with the given initial query. */
 export function navigationHarness(initial: Record<string, string> = {}): PanelNavigationHarness {
   const backingQuery: Record<string, string | readonly string[]> = { ...initial };
   const setCalls: PanelNavigationHarness["setCalls"] = [];
+  const patchCalls: PanelNavigationHarness["patchCalls"] = [];
+  function apply(key: string, value: Parameters<WorkspacePanelNavigationV1["set"]>[1]): void {
+    if (value === undefined || value === null) delete backingQuery[key];
+    else backingQuery[key] = Array.isArray(value) ? value.map(String) : String(value);
+  }
   const navigation: PanelNavigationHarness = {
     version: 1,
     contributionId: "opendoor:workspace.doorstop",
@@ -258,13 +264,15 @@ export function navigationHarness(initial: Record<string, string> = {}): PanelNa
     },
     set: (key, value, options) => {
       setCalls.push({ key, value, replace: options?.replace });
-      // Mirror the host's namespaced-record semantics closely enough for
-      // round-trip tests: a real value writes the key, undefined/null clears it.
-      if (value === undefined || value === null) delete backingQuery[key];
-      else backingQuery[key] = String(value);
+      apply(key, value);
+    },
+    patch: (values, options) => {
+      patchCalls.push({ values, replace: options?.replace });
+      for (const [key, value] of Object.entries(values)) apply(key, value);
     },
     backingQuery,
     setCalls,
+    patchCalls,
   };
   return navigation;
 }
@@ -317,7 +325,7 @@ export function panelContext(hook: PanelContextHook = {}): PanelContextResult {
         : { peer: { request: peerRequest } }),
     // The optional `navigation` (deep links) is only present when the hook
     // supplied one (exactOptionalPropertyTypes forbids an explicit undefined
-    // write) — exactly the absent-navigation shape of older hosts.
+    // write) — navigation is optional on the panel context.
     ...(navigation === undefined ? {} : { navigation }),
     focusPrompt,
   };
